@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API 额度中心</title>
+  <style>
+    :root { color-scheme: dark; --ink:#0d1720; --panel:#162430; --panel2:#1b2d3a; --line:#2c414f; --text:#edf3f5; --muted:#91a4ae; --sea:#66b9a8; --amber:#dda15e; --red:#e07063; --track:#233845; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/72px 72px,linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/72px 72px,var(--ink); color:var(--text); font-family:"Segoe UI Variable","Microsoft YaHei UI",sans-serif; }
+    button { font:inherit; }
+    .shell { width:min(1180px,calc(100% - 48px)); margin:0 auto; padding:36px 0 42px; }
+    header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:26px; }
+    .eyebrow { color:var(--sea); font:600 12px/1.2 "Bahnschrift",sans-serif; letter-spacing:.18em; }
+    h1 { margin:8px 0 5px; font:600 clamp(28px,4vw,46px)/1 "Bahnschrift","Microsoft YaHei UI",sans-serif; letter-spacing:-.02em; }
+    .subline { color:var(--muted); font-size:14px; }
+    .actions { display:flex; align-items:center; gap:12px; }
+    .timestamp { color:var(--muted); font:500 12px/1.4 "Bahnschrift",monospace; text-align:right; }
+    .refresh { appearance:none; border:1px solid var(--line); background:#1c303c; color:var(--text); padding:10px 16px; border-radius:4px; cursor:pointer; transition:border-color .18s,background .18s; }
+    .refresh:hover { border-color:var(--sea); background:#223a47; }
+    .refresh:disabled { cursor:wait; opacity:.58; }
+    .status-strip { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); margin-bottom:18px; }
+    .strip-item { min-height:7px; background:var(--track); overflow:hidden; }
+    .strip-item+.strip-item { border-left:1px solid var(--line); }
+    .strip-fill { display:block; height:100%; width:0; background:var(--sea); transition:width .45s ease; }
+    .grid { display:grid; grid-template-columns:1fr 1.18fr 1fr; gap:18px; }
+    .card { min-height:370px; background:linear-gradient(155deg,var(--panel2),var(--panel)); border:1px solid var(--line); border-radius:6px; padding:24px; display:flex; flex-direction:column; }
+    .card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+    .provider { margin:0; font:600 20px/1.1 "Bahnschrift","Microsoft YaHei UI",sans-serif; }
+    .provider-note { color:var(--muted); font-size:12px; margin-top:6px; }
+    .dot { width:9px; height:9px; margin-top:5px; border-radius:50%; background:var(--muted); box-shadow:0 0 0 4px rgba(145,164,174,.1); }
+    .dot.ok { background:var(--sea); box-shadow:0 0 0 4px rgba(102,185,168,.12); }
+    .metric { margin:38px 0 26px; }
+    .metric-value { font:600 clamp(54px,7vw,82px)/.85 "Bahnschrift",sans-serif; letter-spacing:-.04em; }
+    .metric-value small { font-size:.36em; letter-spacing:0; color:var(--muted); margin-left:5px; }
+    .metric-value small.prefix { display:inline-block; margin:0 5px 0 0; vertical-align:.58em; }
+    .metric-label { color:var(--muted); font-size:13px; margin-top:14px; }
+    .bar { height:10px; background:var(--track); overflow:hidden; border-radius:1px; }
+    .bar>i { display:block; width:0; height:100%; background:var(--sea); transition:width .45s ease; }
+    .window { margin-top:30px; }
+    .window+.window { margin-top:28px; }
+    .window-line { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+    .window-name { color:var(--muted); font-size:13px; }
+    .window-percent { font:600 30px/1 "Bahnschrift",sans-serif; }
+    .window-detail { display:flex; justify-content:space-between; gap:10px; color:var(--muted); font-size:11px; margin-top:9px; }
+    .split { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); margin-top:4px; }
+    .split>div { background:rgba(12,25,34,.65); padding:15px; }
+    .split-label { display:block; color:var(--muted); font-size:11px; margin-bottom:7px; }
+    .split-value { font:600 21px/1 "Bahnschrift",sans-serif; }
+    .meta { margin-top:auto; border-top:1px solid var(--line); padding-top:16px; color:var(--muted); font-size:11px; line-height:1.55; }
+    .error { margin:auto 0; color:#f0afa7; font-size:13px; line-height:1.65; }
+    .loading { color:var(--muted); margin:auto 0; }
+    footer { margin-top:18px; color:var(--muted); font-size:11px; display:flex; justify-content:space-between; gap:20px; }
+    @media(max-width:900px) { .grid{grid-template-columns:1fr}.card{min-height:330px}.status-strip{display:none} }
+    @media(max-width:600px) { .shell{width:min(100% - 28px,1180px);padding-top:22px} header{align-items:flex-start;flex-direction:column}.actions{width:100%;justify-content:space-between} }
+    @media(prefers-reduced-motion:reduce) { *{transition:none!important} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div><div class="eyebrow">LOCAL QUOTA INSTRUMENT</div><h1>API 额度中心</h1><div class="subline">三家供应商，一眼看清还能用多少。</div></div>
+      <div class="actions"><div class="timestamp" id="timestamp">等待首次读取</div><button class="refresh" id="refresh" type="button">立即刷新</button></div>
+    </header>
+    <div class="status-strip" aria-hidden="true"><div class="strip-item"><span class="strip-fill" id="strip-openai"></span></div><div class="strip-item"><span class="strip-fill" id="strip-glm"></span></div><div class="strip-item"><span class="strip-fill" id="strip-deepseek"></span></div></div>
+    <section class="grid" aria-live="polite"><article class="card" id="openai-card"></article><article class="card" id="glm-card"></article><article class="card" id="deepseek-card"></article></section>
+    <footer><span>所有凭据只在本机进程内读取，不会发送给这个页面。</span><span>GLM 额度来源为非公开监控接口，异常时停止显示，不做估算。</span></footer>
+  </main>
+  <script>
+    const cards={openai:document.querySelector('#openai-card'),glm:document.querySelector('#glm-card'),deepseek:document.querySelector('#deepseek-card')};
+    const refreshButton=document.querySelector('#refresh');
+    function safe(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+    function dateTime(value){if(!value)return'时间未知';const d=new Date(value);return Number.isNaN(d.getTime())?'时间未知':new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);}
+    function tone(percent){return percent<30?'var(--red)':percent<60?'var(--amber)':'var(--sea)';}
+    function head(name,note,ok){return `<div class="card-head"><div><h2 class="provider">${safe(name)}</h2><div class="provider-note">${safe(note)}</div></div><span class="dot ${ok?'ok':''}"></span></div>`;}
+    function failed(name,note,p){return `${head(name,note,false)}<div class="error"><strong>暂时无法读取</strong><br>${safe(p.error||'未返回有效数据')}</div><div class="meta">来源：${safe(p.source)}</div>`;}
+    function renderOpenAI(p){if(!p.ok)return failed('OpenAI','Codex 周额度',p);const d=p.data,q=Math.round(d.remainingPercent);return `${head('OpenAI','Codex 周额度',true)}<div class="metric"><div class="metric-value">${q}<small>%</small></div><div class="metric-label">本周剩余</div></div><div class="bar"><i style="width:${q}%;background:${tone(q)}"></i></div><div class="window-detail"><span>已用 ${Math.round(d.usedPercent)}%</span><span>重置 ${dateTime(d.resetsAt)}</span></div><div class="meta">来源：${safe(p.source)}<br>最近回执：${dateTime(d.observedAt)}</div>`;}
+    function glmWindow(w){const q=Math.round(w.remainingPercent);return `<div class="window"><div class="window-line"><span class="window-name">${safe(w.label)}剩余</span><span class="window-percent">${q}%</span></div><div class="bar"><i style="width:${q}%;background:${tone(q)}"></i></div><div class="window-detail"><span>${safe(w.remaining)} / ${safe(w.limit)}</span><span>重置 ${dateTime(w.resetsAt)}</span></div></div>`;}
+    function renderGlm(p){if(!p.ok)return failed('GLM','Coding Plan',p);return `${head('GLM',`Coding Plan · ${p.data.plan}`,true)}${glmWindow(p.data.fiveHour)}${glmWindow(p.data.weekly)}<div class="meta">来源：${safe(p.source)}<br>接口返回的剩余额度与百分比分别原样呈现。</div>`;}
+    function renderDeepSeek(p){if(!p.ok)return failed('DeepSeek','账户余额',p);const d=p.data;return `${head('DeepSeek',d.available?'账户可用':'账户当前不可用',d.available)}<div class="metric"><div class="metric-value"><small class="prefix">¥</small>${d.total.toFixed(2)}</div><div class="metric-label">可用余额 · ${safe(d.currency)}</div></div><div class="split"><div><span class="split-label">充值余额</span><span class="split-value">¥${d.toppedUp.toFixed(2)}</span></div><div><span class="split-label">赠送余额</span><span class="split-value">¥${d.granted.toFixed(2)}</span></div></div><div class="meta">来源：${safe(p.source)}<br>只读取余额，不执行充值或消费操作。</div>`;}
+    function loading(){for(const[key,card]of Object.entries(cards))card.innerHTML=`${head(key==='glm'?'GLM':key[0].toUpperCase()+key.slice(1),'正在读取',false)}<div class="loading">连接本机数据源…</div>`;}
+    function setStrip(id,value){const item=document.querySelector(`#strip-${id}`),q=Math.max(0,Math.min(100,Number(value)||0));item.style.width=`${q}%`;item.style.background=tone(q);}
+    async function refresh(){refreshButton.disabled=true;loading();try{const r=await fetch('/api/quotas',{cache:'no-store'});if(!r.ok)throw new Error(`HTTP ${r.status}`);const s=await r.json();cards.openai.innerHTML=renderOpenAI(s.openai);cards.glm.innerHTML=renderGlm(s.glm);cards.deepseek.innerHTML=renderDeepSeek(s.deepseek);setStrip('openai',s.openai.ok?s.openai.data.remainingPercent:0);setStrip('glm',s.glm.ok?Math.min(s.glm.data.fiveHour.remainingPercent,s.glm.data.weekly.remainingPercent):0);setStrip('deepseek',s.deepseek.ok&&s.deepseek.data.available?100:0);document.querySelector('#timestamp').innerHTML=`最近刷新<br>${dateTime(s.generatedAt)}`;}catch(error){for(const card of Object.values(cards))card.innerHTML=`${head('数据源','本机服务',false)}<div class="error">${safe(error.message)}</div>`;}finally{refreshButton.disabled=false;}}
+    refreshButton.addEventListener('click',refresh);refresh();
+  </script>
+</body>
+</html>

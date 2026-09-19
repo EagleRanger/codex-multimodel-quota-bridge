@@ -1,0 +1,18 @@
+{
+  "name": "codex-multimodel-quota-bridge",
+  "version": "1.0.0",
+  "description": "Experimental Windows Codex Desktop extension for inline quota and OpenAI, DeepSeek, and GLM model routing.",
+  "author": { "name": "EagleRanger" },
+  "license": "MIT",
+  "keywords": ["codex", "codex-desktop", "chatgpt-desktop", "windows", "deepseek", "zai", "glm", "multi-provider", "model-routing", "model-switching", "quota", "sidebar-widget", "model-picker"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex 多模型与额度扩展",
+    "shortDescription": "Windows Codex 的三源额度栏与 OpenAI、DeepSeek、GLM 模型切换。",
+    "longDescription": "实验性本地扩展：在 Codex 左侧栏底部显示 OpenAI、GLM、DeepSeek 的只读额度摘要，并通过右下角模型菜单让 OpenAI、DeepSeek、Z.ai GLM 在新任务与跨供应商接续中可选。",
+    "developerName": "EagleRanger",
+    "category": "Developer Tools",
+    "capabilities": ["Local", "Model switching", "Usage reporting"],
+    "defaultPrompt": "在 Windows Codex Desktop 中配置 OpenAI、DeepSeek、GLM 的模型选择、跨供应商对话接续和左侧栏三源额度小窗口。"
+  }
+}
