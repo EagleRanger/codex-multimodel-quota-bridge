@@ -20,7 +20,7 @@ test("cold-start provider states remain retryable inside one launch", () => {
 });
 
 test("normal launch scripts never identify or terminate DSH Desktop", async () => {
-  const launch = await readFile(`${pluginRoot}/scripts/launch-deepseek.ps1`, "utf8");
+  const launch = (await readFile(`${pluginRoot}/scripts/launch-deepseek.ps1`, "utf8")).replaceAll("\r\n", "\n");
   const compat = await readFile(`${pluginRoot}/scripts/start-compat.ps1`, "utf8");
   const combined = `${launch}\n${compat}`;
 
@@ -35,21 +35,35 @@ test("normal launch scripts never identify or terminate DSH Desktop", async () =
   assert.match(compat, /return/);
 });
 
-test("normal launch is serialized and avoids a network refresh on the fast path", async () => {
+test("normal launch is serialized and bounds official refresh before offline fallback", async () => {
   const launcher = await readFile(pluginRoot + "/vendor/codex-model-picker/src/launcher.mjs", "utf8");
-  const launch = await readFile(`${pluginRoot}/scripts/launch-deepseek.ps1`, "utf8");
+  const launch = (await readFile(`${pluginRoot}/scripts/launch-deepseek.ps1`, "utf8")).replaceAll("\r\n", "\n");
   assert.match(launch, /CodexModelPickerLaunch/);
   const offlineIndex = launch.indexOf("install --offline");
   const onlineIndex = launch.indexOf("run-manager.ps1') install\n", offlineIndex);
+  assert.ok(launch.indexOf("refresh-openai --best-effort") >= 0);
+  assert.ok(launch.indexOf("refresh-openai --best-effort") < offlineIndex);
   assert.ok(offlineIndex >= 0);
   assert.ok(onlineIndex > offlineIndex);
   assert.match(launch, /--doctor/);
+  assert.match(launch, /install-cli-proxy\.ps1/);
+  assert.match(launch, /--doctor --proxy/);
+  assert.match(launcher, /verifyAppServerProxy/);
+  assert.match(launcher, /routingMode: "app-server-proxy"/);
   assert.doesNotMatch(launch, /--doctor --no-wait/);
   assert.match(launch, /\[1\/4\]/);
   assert.match(launch, /启动未完成/);
   assert.match(launcher, /waitForCodexExit/);
   assert.match(launcher, /检测到普通方式启动的 Codex/);
-  assert.match(launcher, /旧 Codex 仍在退出/);
+  assert.match(launcher, /Codex 仍在运行，请从系统托盘完全退出/);
+});
+
+test("OpenAI recovery also removes the user-level proxy binding", async () => {
+  const restore = await readFile(`${pluginRoot}/恢复-OpenAI.cmd`, "utf8");
+  const installer = await readFile(`${pluginRoot}/scripts/install-cli-proxy.ps1`, "utf8");
+  assert.match(restore, /install-cli-proxy\.ps1" -Restore/);
+  assert.match(installer, /previousValue/);
+  assert.match(installer, /Broadcast-EnvironmentChange/);
 });
 
 test("desktop entry keeps Windows CRLF line endings", async () => {

@@ -6,15 +6,52 @@ import { buildMainInjectionSource, PROVIDER_ROUTER_VERSION } from "../vendor/cod
 
 test("in-app quota widget occupies an independent sidebar footer category and reads through the main-process bridge", () => {
   const source = buildInjectionSource();
-  assert.equal(HOOK_VERSION, 38);
-  assert.match(source, /codex-quota-widget-host/);
+  assert.equal(HOOK_VERSION, 84);
+  assert.match(source, /const quotaWidgetHostId = "codex-quota-widget-host-v" \+ hookVersion;/);
+  assert.match(source, /const legacyQuotaWidgetHostId = "codex-quota-widget-host";/);
+  assert.match(source, /for \(const hostId of \[quotaWidgetHostId, legacyQuotaWidgetHostId\]\)/);
+  assert.match(source, /document\.querySelectorAll\('\[id\^="codex-quota-widget-host"\]'\)/);
+  assert.match(source, /installQuotaHostAppendGuard\(document\.body\)/);
+  assert.match(source, /String\(child\?\.id \?\? ""\)\.startsWith\("codex-quota-widget-host"\)/);
   assert.match(source, /getQuotaFooterMount/);
   assert.match(source, /打开个人资料菜单/);
+  assert.match(source, /open profile menu/);
+  assert.match(source, /open settings/);
+  assert.match(source, /aria-hidden"\) === "true"/);
+  assert.match(source, /navigationRect\.bottom/);
   assert.match(source, /footer-section/);
+  assert.match(source, /sidebar-rail/);
+  assert.match(source, /#app-shell-sidebar/);
+  assert.match(source, /footer-rail/);
+  assert.match(source, /footerHeight: 0, mode: "rail"/);
+  assert.match(source, /railRect\.right - 2/);
+  assert.match(source, /sidebar-footer-v9/);
   assert.match(source, /mount\.navigation\.appendChild\(host\)/);
   assert.match(source, /--sidebar-footer-height/);
   assert.match(source, /--color-token-side-bar-background/);
   assert.match(source, /quotaPlacementObserver/);
+  assert.match(source, /quotaWidgetEverMounted/);
+  assert.match(source, /syncQuotaWidget/);
+  assert.match(source, /quotaWidgetRendered/);
+  assert.match(source, /__CODEX_QUOTA_WIDGET_OWNER_VERSION__/);
+  assert.match(source, /Number\(globalThis\.__CODEX_QUOTA_WIDGET_OWNER_VERSION__ \?\? 0\) !== hookVersion/);
+  assert.match(source, /purgeForeignQuotaHosts\(\)/);
+  assert.match(source, /const quotaOwnerVersion = Number\(globalThis\.__CODEX_QUOTA_WIDGET_OWNER_VERSION__ \?\? 0\);\s*if \(quotaOwnerVersion > hookVersion\) return;/);
+  assert.match(source, /Number\(candidate\?\.dataset\?\.hookVersion \?\? 0\) > hookVersion\) continue;/);
+  assert.match(source, /codex-quota-host-remove-guard/);
+  assert.match(source, /candidateVersion > quotaOwnerVersion/);
+  assert.match(source, /delete dataset\.retiredByQuotaHook/);
+  assert.match(source, /const syncQuotaWidget = \(\) => \{\s*if \(Number\(globalThis\.__CODEX_QUOTA_WIDGET_OWNER_VERSION__ \?\? 0\) !== hookVersion\)/);
+  assert.match(source, /isOwnedQuotaHost/);
+  assert.match(source, /installQuotaHostAppendGuard/);
+  assert.match(source, /retiredByQuotaHook/);
+  assert.match(source, /candidate\.parentElement\?\.removeChild\(candidate\)/);
+  assert.match(source, /dataset\.hookVersion = String\(hookVersion\)/);
+  assert.match(source, /globalThis\.__CODEX_QUOTA_LAST_SUCCESS__ = quotaLastGoodSnapshot/);
+  assert.match(source, /quotaWidgetHost\?\.dataset\.layoutVersion === quotaWidgetLayoutVersion/);
+  assert.match(source, /host\.isConnected[\s\S]{0,120}host\.remove\(\)/);
+  assert.doesNotMatch(source, /document\.body\.appendChild\(host\)/);
+  assert.doesNotMatch(source, /dataset\.dock = "fallback"/);
   assert.match(source, /summary-values/);
   assert.match(source, /margin-inline:auto/);
   assert.match(source, /getElementById\("chevron"\)\?\.remove\(\)/);
@@ -25,19 +62,74 @@ test("in-app quota widget occupies an independent sidebar footer category and re
   assert.match(source, /attachShadow/);
   assert.match(source, /sendRequest\("codex\/quota\/read"/);
   assert.match(source, /120_000/);
+  assert.match(source, /document\.addEventListener\("pointerdown"/);
+  assert.match(source, /eventPath\.includes\(host\)/);
+  assert.match(source, /setDetailOpen\(false\)/);
+  assert.match(source, /\{ capture: true \}/);
+  assert.match(source, /openai-reset/);
+  assert.match(source, /glm-reset/);
+  assert.match(source, /formatQuotaResetTime/);
+  assert.match(source, /formatQuotaCountdown/);
+  assert.match(source, /openai\.data\?\.resetsAt/);
+  assert.match(source, /fiveHour\?\.resetsAt/);
+  assert.match(source, /weekly\?\.resetsAt/);
+  assert.match(source, /周重置 /);
+  assert.match(source, /5小时重置 /);
+  assert.match(source, /__CODEX_QUOTA_LAST_SUCCESS__/);
+  assert.match(source, /quotaLastGoodSnapshot/);
+  assert.match(source, /isValidQuotaProviderData/);
+  assert.match(source, /__CODEX_QUOTA_LAST_SUCCESS__\?\.schemaVersion === quotaSnapshotSchemaVersion/);
+  assert.match(source, /quotaSnapshotSchemaVersion = 3/);
+  assert.match(source, /sanitizeQuotaSnapshot\(previousQuotaSnapshot\)/);
+  assert.match(source, /schemaVersion: quotaSnapshotSchemaVersion/);
+  assert.match(source, /quotaProviderIds\.some\(\(id\) => clean\[id\]\?\.ok === true\)/);
+  assert.match(source, /number\(data\.fiveHour\.remainingPercent\)/);
+  assert.match(source, /id === "deepseek" && number\(data\.total\)/);
+  assert.match(source, /mergeQuotaSnapshots/);
+  assert.match(source, /quotaRetryDelayMs = 15_000/);
+  assert.match(source, /scheduleQuotaRetry/);
+  assert.match(source, /额度读取失败；已保留上次数据，15秒后自动重试。/);
+  assert.match(source, /数据延迟 · /);
+  assert.match(source, /existingStatsig/);
+  assert.match(source, /existingStatsig\.instance\?\.\(\)/);
+  assert.match(source, /Codex disables the send arrow/);
+  assert.match(source, /__CODEX_PROVIDER_SWITCH_LISTENER__/);
+  assert.match(source, /verifyTargetHistoryReadable/);
 });
 
 test("main-process bridge owns the only loopback fetch used by the renderer widget", () => {
   const source = buildMainInjectionSource();
-  assert.equal(PROVIDER_ROUTER_VERSION, 10);
+  assert.equal(PROVIDER_ROUTER_VERSION, 20);
   assert.match(source, /codex\/quota\/read/);
   assert.match(source, /127\.0\.0\.1:18781\/api\/quotas/);
   assert.match(source, /Quota service returned HTTP/);
   assert.match(source, /type: "mcp-response"/);
+  assert.match(source, /codex\/project-loop\/read/);
+  assert.match(source, /\.project-reasoning/);
+  assert.match(source, /projectLoopRoots/);
+  assert.match(source, /threadTitle/);
+  assert.match(source, /sanitizedExternalModelUpdates/);
+});
+
+test("cross-provider target history is verified before source task archival", () => {
+  const source = buildInjectionSource();
+  const historyVerification = source.indexOf("const targetHistoryStatus = await (request.existingOnly ? verifyTargetHistoryReadable : materializeTargetHistory)(");
+  const sourceArchive = source.indexOf("await archiveSourceThroughProviderContext(", historyVerification);
+
+  assert.ok(historyVerification >= 0, "target history materialization must be present");
+  assert.ok(sourceArchive > historyVerification, "source archival must happen after target history materialization");
 });
 
 test("multi-model launcher starts the local data source for the embedded quota widget", async () => {
   const launcher = await readFile(new URL("../scripts/launch-deepseek.ps1", import.meta.url), "utf8");
   assert.match(launcher, /start-quota-dashboard\.ps1/);
   assert.match(launcher, /嵌入式额度数据源/);
+});
+
+test("renderer injector supports an explicit listener-only hot update without weakening cold-start verification", async () => {
+  const injector = await readFile(new URL("../vendor/codex-model-picker/src/injector.mjs", import.meta.url), "utf8");
+  assert.match(injector, /hot-listener-ok/);
+  assert.match(injector, /hot_listener_verified/);
+  assert.match(injector, /providerSwitchListenerInstalled/);
+  assert.match(injector, /fullConfigVerified/);
 });

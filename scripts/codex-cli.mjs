@@ -30,11 +30,19 @@ function installedCodexCandidates(env) {
   return candidates;
 }
 
-export function resolveCodexCli({ explicit, env = process.env, platform = process.platform } = {}) {
+export function resolveCodexCli({ explicit, env = process.env, platform = process.platform, preferInstalled = false } = {}) {
   const candidates = [explicit, env.CODEX_CLI_PATH];
+  if (platform === "win32" && preferInstalled) candidates.push(...installedCodexCandidates(env));
   const executable = platform === "win32" ? "codex.exe" : "codex";
   for (const pathEntry of String(env.PATH ?? "").split(delimiter).filter(Boolean)) {
     candidates.push(join(pathEntry, executable));
+  }
+
+  // Prefer an already verified path. On Windows, where.exe prints a noisy
+  // "file not found" error even when the installed Codex CLI is available.
+  for (const candidate of candidates) {
+    const path = existingFile(candidate);
+    if (path) return path;
   }
 
   if (platform === "win32") {
@@ -42,6 +50,7 @@ export function resolveCodexCli({ explicit, env = process.env, platform = proces
       const located = execFileSync("where.exe", ["codex.exe"], {
         encoding: "utf8",
         windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
         env,
       });
       candidates.push(...located.split(/\r?\n/).filter(Boolean));

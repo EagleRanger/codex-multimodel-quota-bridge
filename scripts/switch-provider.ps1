@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Menu', 'OpenAI', 'DeepSeekFlash', 'DeepSeekPro', 'Status')]
     [string]$Mode = 'Menu',
     [switch]$NoLaunch

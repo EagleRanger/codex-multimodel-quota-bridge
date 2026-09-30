@@ -1,16 +1,33 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveCodexCli } from "./codex-cli.mjs";
 
 const DEFAULT_TIMEOUT_MS = 20 * 60_000;
 const MAX_TASK_CHARS = 32_000;
 const DEFAULT_CANDIDATES = Object.freeze([
   { provider: "zai", model: "glm-5.3-flash", effort: "high" },
   { provider: "deepseek", model: "deepseek-flash", effort: "high" },
-  { provider: "openai", model: "gpt-5.6-terra", effort: "high" },
+  { provider: "openai", model: "gpt-6-luna", effort: "high" },
 ]);
+
+const auditRoot = () => join(
+  process.env.LOCALAPPDATA ?? join(process.env.USERPROFILE ?? process.cwd(), "AppData", "Local"),
+  "CodexModelPicker",
+  "subagent-receipts",
+);
+
+async function writeDispatchAudit(record) {
+  const root = auditRoot();
+  await mkdir(root, { recursive: true });
+  const path = join(root, `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID()}.json`);
+  // Do not retain user task text here: routing evidence is sufficient for auditing.
+  await writeFile(path, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+  return path;
+}
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -42,8 +59,8 @@ export function normalizeSpec(value) {
   };
 }
 
-function appServer() {
-  const child = spawn("codex", ["app-server", "--stdio"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+export function createTemporaryAppServer() {
+  const child = spawn(resolveCodexCli({ preferInstalled: true }), ["app-server", "--stdio"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const pending = new Map();
   const listeners = new Set();
   let nextId = 1;
@@ -55,15 +72,23 @@ function appServer() {
     if (message.id && pending.has(message.id)) {
       const waiter = pending.get(message.id);
       pending.delete(message.id);
+      clearTimeout(waiter.timer);
       message.error ? waiter.reject(new Error(message.error.message ?? JSON.stringify(message.error))) : waiter.resolve(message.result);
     }
     for (const listener of listeners) listener(message);
   });
   const request = (method, params) => new Promise((ok, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve: ok, reject });
+    const timer = setTimeout(() => { pending.delete(id); const error = new Error(method + ' acknowledgement timed out; outcome unknown'); error.outcomeUnknown = true; reject(error); }, 60_000);
+    pending.set(id, { resolve: ok, reject, timer });
     child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
   });
+  const rejectPending = error => {
+    for (const waiter of pending.values()) { clearTimeout(waiter.timer); waiter.reject(error); }
+    pending.clear();
+  };
+  child.once('error', rejectPending);
+  child.once('exit', () => { const error = new Error('Temporary app-server exited before acknowledgement.'); error.outcomeUnknown = true; rejectPending(error); });
   const notify = (method, params = {}) => child.stdin.write(`${JSON.stringify({ method, params })}\n`);
   const waitFor = (predicate, timeoutMs) => new Promise((ok, reject) => {
     const listener = (message) => {
@@ -113,7 +138,7 @@ function instructions() {
   ].join("\n");
 }
 
-export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = {}) {
+export async function executeSubagentSpec(rawSpec, { makeClient = createTemporaryAppServer, writeAudit = writeDispatchAudit } = {}) {
   const spec = normalizeSpec(rawSpec);
   const cwd = await realpath(resolve(spec.cwd));
   assert((await stat(cwd)).isDirectory(), "cwd 必须是现有目录");
@@ -121,6 +146,7 @@ export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = 
   const startFailures = [];
   let selected = null;
   let threadId = null;
+  let turnStarted = false;
   try {
     await client.request("initialize", { clientInfo: { name: "multi-provider-subagent-dispatch", version: "1" }, capabilities: { experimentalApi: true } });
     client.notify("initialized");
@@ -143,6 +169,7 @@ export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = 
         selected = candidate;
         break;
       } catch (error) {
+        if (error?.outcomeUnknown) throw error;
         startFailures.push({ ...candidate, error: String(error?.message ?? error).slice(0, 300) });
       }
     }
@@ -153,6 +180,7 @@ export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = 
       effort: selected.effort,
       input: [{ type: "text", text: spec.task }],
     });
+    turnStarted = true;
     const turnId = turn?.turn?.id;
     assert(turnId, "turn/start 未返回执行轮次 ID");
     const completed = await client.waitFor(
@@ -166,7 +194,7 @@ export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = 
       ?? null;
     assert(status === "completed", `子智能体执行失败：${status ?? "unknown"} ${completed.params?.turn?.error?.message ?? ""}`.trim());
     assert(reply, "子智能体完成但没有可用最终结果");
-    return {
+    const result = {
       status,
       provider: selected.provider,
       model: selected.model,
@@ -176,6 +204,39 @@ export async function executeSubagentSpec(rawSpec, { makeClient = appServer } = 
       startFailures,
       reply,
     };
+    const auditPath = await writeAudit({
+      schemaVersion: 1,
+      recordedAt: new Date().toISOString(),
+      status: "completed",
+      cwd,
+      taskChars: spec.task.length,
+      candidates: spec.candidates,
+      provider: result.provider,
+      model: result.model,
+      effort: result.effort,
+      threadId: result.threadId,
+      ephemeral: true,
+      startFailures,
+    });
+    return { ...result, auditPath };
+  } catch (error) {
+    const failure = {
+      schemaVersion: 1,
+      recordedAt: new Date().toISOString(),
+      status: turnStarted ? "failed_after_turn_start" : "failed_before_turn_start",
+      cwd,
+      taskChars: spec.task.length,
+      candidates: spec.candidates,
+      provider: selected?.provider ?? null,
+      model: selected?.model ?? null,
+      effort: selected?.effort ?? null,
+      threadId,
+      ephemeral: true,
+      startFailures,
+      error: String(error?.message ?? error).slice(0, 1_000),
+    };
+    try { await writeAudit(failure); } catch {}
+    throw error;
   } finally {
     await client.close();
   }

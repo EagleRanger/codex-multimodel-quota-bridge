@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectCodexTaskPage } from "../vendor/codex-model-picker/src/devtools.mjs";
+import {
+  selectCodexAppPages,
+  selectCodexTaskPage,
+} from "../vendor/codex-model-picker/src/devtools.mjs";
 import { createCdpClient } from "../vendor/codex-model-picker/src/cdp-client.mjs";
 
 test("renderer injection selects the active Codex task page before overlays", () => {
@@ -10,6 +13,19 @@ test("renderer injection selects the active Codex task page before overlays", ()
     { type: "page", url: "app://-/index.html", webSocketDebuggerUrl: "ws://task" },
   ]);
   assert.equal(selected.webSocketDebuggerUrl, "ws://task");
+});
+
+test("hot updates cover every Codex application page, including detached windows", () => {
+  const pages = selectCodexAppPages([
+    { type: "webview", url: "https://example.invalid", webSocketDebuggerUrl: "ws://webview" },
+    { type: "page", url: "app://-/index.html", webSocketDebuggerUrl: "ws://task" },
+    { type: "page", url: "app://-/index.html?initialRoute=%2Favatar-overlay", webSocketDebuggerUrl: "ws://overlay" },
+    { type: "page", url: "app://-/detached-window.html?initialRoute=%2Fdetached-window", webSocketDebuggerUrl: "ws://detached" },
+  ]);
+  assert.deepEqual(
+    pages.map((page) => page.webSocketDebuggerUrl),
+    ["ws://task", "ws://overlay", "ws://detached"],
+  );
 });
 
 test("renderer injection has a bounded fallback when only an overlay exists", () => {

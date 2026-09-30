@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Get', 'StoreFromEnvironment', 'Status')]
     [string]$Mode = 'Get'
 )

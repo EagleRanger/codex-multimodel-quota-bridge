@@ -1,18 +1,42 @@
 {
   "name": "codex-multimodel-quota-bridge",
-  "version": "1.0.0",
-  "description": "Experimental Windows Codex Desktop extension for inline quota and OpenAI, DeepSeek, and GLM model routing.",
-  "author": { "name": "EagleRanger" },
+  "version": "2.0.0",
+  "description": "Windows Codex Desktop extension for OpenAI, DeepSeek, and GLM routing, recoverable cross-provider handoff, and an inline three-provider quota widget.",
+  "author": {
+    "name": "EagleRanger"
+  },
   "license": "MIT",
-  "keywords": ["codex", "codex-desktop", "chatgpt-desktop", "windows", "deepseek", "zai", "glm", "multi-provider", "model-routing", "model-switching", "quota", "sidebar-widget", "model-picker"],
+  "keywords": [
+    "codex",
+    "codex-desktop",
+    "windows",
+    "deepseek",
+    "zai",
+    "glm",
+    "multi-provider",
+    "model-picker",
+    "model-switching",
+    "conversation-handoff",
+    "quota",
+    "sidebar-widget"
+  ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Codex 多模型与额度扩展",
-    "shortDescription": "Windows Codex 的三源额度栏与 OpenAI、DeepSeek、GLM 模型切换。",
-    "longDescription": "实验性本地扩展：在 Codex 左侧栏底部显示 OpenAI、GLM、DeepSeek 的只读额度摘要，并通过右下角模型菜单让 OpenAI、DeepSeek、Z.ai GLM 在新任务与跨供应商接续中可选。",
+    "displayName": "Codex \u591a\u6a21\u578b\u9009\u62e9\u5668",
+    "shortDescription": "\u7edf\u4e00\u9009\u62e9 OpenAI\u3001DeepSeek \u548c Z.ai GLM\uff0c\u5e76\u67e5\u770b\u672c\u673a\u989d\u5ea6\u3002",
+    "longDescription": "\u5728\u540c\u4e00\u4e2a Codex \u6a21\u578b\u83dc\u5355\u4e2d\u5408\u5e76 OpenAI\u3001DeepSeek \u4e0e Z.ai GLM Coding Plan\uff0c\u5e76\u63d0\u4f9b\u672c\u673a\u989d\u5ea6\u7a97\u53e3\uff1aOpenAI \u5468\u989d\u5ea6\u5269\u4f59\u767e\u5206\u6bd4\u3001GLM 5 \u5c0f\u65f6\u4e0e\u6bcf\u5468\u5269\u4f59\u989d\u5ea6\u3001DeepSeek \u4eba\u6c11\u5e01\u4f59\u989d\u3002\u65b0\u4efb\u52a1\u6309\u6240\u9009\u6a21\u578b\u81ea\u52a8\u8def\u7531\uff1b\u5df2\u6709\u4efb\u52a1\u8de8\u4f9b\u5e94\u5546\u65f6\u9996\u6b21\u5efa\u7acb\u914d\u5bf9\u4efb\u52a1\uff0c\u4e4b\u540e\u53d6\u6d88\u5f52\u6863\u5e76\u590d\u7528\uff0c\u5148\u8bfb\u53d6\u9879\u76ee\u5355\u4e00 Loop \u70ed\u72b6\u6001\uff0c\u518d\u4f20\u9012\u6709\u754c\u589e\u91cf\u4ea4\u63a5\u3002\u4fdd\u7559 ChatGPT \u767b\u5f55\uff0cDeepSeek \u4e0e Z.ai \u51ed\u636e\u5206\u522b\u4f7f\u7528 Windows DPAPI\uff0cDSH \u4f7f\u7528\u72ec\u7acb\u51ed\u636e\u5e93\u3002",
     "developerName": "EagleRanger",
     "category": "Developer Tools",
-    "capabilities": ["Local", "Model switching", "Usage reporting"],
-    "defaultPrompt": "在 Windows Codex Desktop 中配置 OpenAI、DeepSeek、GLM 的模型选择、跨供应商对话接续和左侧栏三源额度小窗口。"
+    "capabilities": [
+      "Local",
+      "Model switching",
+      "Usage reporting"
+    ],
+    "defaultPrompt": [
+      "\u67e5\u770b OpenAI\u3001DeepSeek \u4e0e Z.ai \u7edf\u4e00\u6a21\u578b\u76ee\u5f55",
+      "\u542f\u7528 Codex \u591a\u6a21\u578b\u9009\u62e9\u5668",
+      "\u7edf\u8ba1\u6700\u8fd1\u4e03\u5929 DeepSeek token \u7528\u91cf",
+      "\u6253\u5f00 API \u989d\u5ea6\u4e2d\u5fc3"
+    ]
   }
 }

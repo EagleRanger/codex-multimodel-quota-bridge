@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('refresh', 'refresh-unified', 'install', 'uninstall', 'install-zai', 'uninstall-zai', 'enable', 'disable', 'status', 'usage', 'dashboard', 'handoff', 'context', 'worker')]
+    [ValidateSet('refresh', 'refresh-openai', 'refresh-unified', 'install', 'uninstall', 'install-zai', 'uninstall-zai', 'enable', 'disable', 'status', 'usage', 'dashboard', 'handoff', 'context', 'worker')]
     [string]$Command,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ExtraArgs

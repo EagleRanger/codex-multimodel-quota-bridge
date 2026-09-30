@@ -43,3 +43,12 @@ export function selectCodexTaskPage(targets) {
     ?? pages[0]
     ?? null;
 }
+
+export function selectCodexAppPages(targets) {
+  if (!Array.isArray(targets)) return [];
+  return targets.filter((target) =>
+    target?.type === "page" &&
+    typeof target.webSocketDebuggerUrl === "string" &&
+    target.url?.startsWith("app://"),
+  );
+}

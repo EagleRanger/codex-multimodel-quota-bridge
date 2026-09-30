@@ -1,10 +1,10 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-multimodel-quota-bridge",
-  "version": "1.0.0",
-  "description": "Experimental Windows Codex Desktop extension for an inline three-provider quota widget and bounded OpenAI, DeepSeek, and GLM task switching.",
+  "version": "2.0.0",
+  "description": "Windows Codex Desktop extension for OpenAI, DeepSeek, and GLM routing, recoverable cross-provider handoff, and an inline three-provider quota widget.",
   "author": { "name": "EagleRanger" },
   "repository": "https://github.com/EagleRanger/codex-multimodel-quota-bridge",
   "license": "MIT",
-  "keywords": ["codex", "codex-desktop", "chatgpt-desktop", "windows", "deepseek", "glm", "zai", "multi-provider", "model-routing", "model-switching", "quota", "sidebar-widget", "agent-skill"]
+  "keywords": ["codex", "codex-desktop", "chatgpt-desktop", "windows", "deepseek", "glm", "zai", "multi-provider", "model-routing", "model-switching", "conversation-handoff", "quota", "sidebar-widget", "agent-skill"]
 }

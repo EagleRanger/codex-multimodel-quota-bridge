@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $pluginRoot = Split-Path -Parent $PSScriptRoot
 $tokenScript = Join-Path $PSScriptRoot 'codex-deepseek-token.ps1'

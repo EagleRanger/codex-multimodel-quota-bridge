@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startCatalogAutoRefresh } from "./catalog-auto-refresh.mjs";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -15,6 +16,15 @@ function asFiniteNumber(value, field) {
   const number = Number(value);
   if (!Number.isFinite(number)) throw new Error(`${field} is not a finite number`);
   return number;
+}
+
+function asOptionalResetTime(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric)) return numeric;
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function clamp(value, minimum, maximum) { return Math.min(maximum, Math.max(minimum, value)); }
@@ -37,7 +47,7 @@ function parseZaiWindow(item, expectedUnit, expectedNumber, label) {
   return {
     label, limit: asFiniteNumber(item.usage, `${label}.usage`), used: asFiniteNumber(item.currentValue, `${label}.currentValue`),
     remaining: asFiniteNumber(item.remaining, `${label}.remaining`), usedPercent, remainingPercent: 100 - usedPercent,
-    resetsAt: asFiniteNumber(item.nextResetTime, `${label}.nextResetTime`),
+    resetsAt: asOptionalResetTime(item.nextResetTime),
   };
 }
 
@@ -142,6 +152,7 @@ function sendJson(response, status, payload) {
 
 export async function startQuotaServer({ port = 18781, host = "127.0.0.1" } = {}) {
   const html = await readFile(dashboardPath);
+  const catalogRefresh = startCatalogAutoRefresh();
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? `${host}:${port}`}`);
     if (request.method === "GET" && url.pathname === "/") {
@@ -149,10 +160,12 @@ export async function startQuotaServer({ port = 18781, host = "127.0.0.1" } = {}
       response.end(html); return;
     }
     if (request.method === "GET" && url.pathname === "/api/quotas") { sendJson(response, 200, await collectQuotaSnapshot()); return; }
-    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard" }); return; }
+    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard", catalogRefresh: catalogRefresh.status }); return; }
     sendJson(response, 404, { ok: false, error: "Not found" });
   });
-  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, resolve); });
+  try { await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, resolve); }); }
+  catch (error) { catalogRefresh.stop(); throw error; }
+  server.once("close", () => catalogRefresh.stop());
   return server;
 }
 

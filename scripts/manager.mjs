@@ -1,8 +1,10 @@
+import { fetchOfficialCatalog, readOfficialCache, syncOpenAiCatalog } from "./openai-catalog.mjs";
 import { collectUsage } from "./usage-audit.mjs";
 import { handoffCli } from "./handoff.mjs";
 import { subagentCli } from "./subagent-dispatch.mjs";
 import { contextSwitchCli } from "./context-switch.mjs";
 import { resolveCodexCli } from "./codex-cli.mjs";
+import { mergeProviderRouting } from "./routing-config.mjs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -30,7 +32,7 @@ const ZHIPU_CONTEXT_WINDOW = 131072;
 const ZHIPU_AUTO_COMPACT_TOKEN_LIMIT = 98304;
 const zhipuCodingModels = [
   { slug: "glm-5.3", displayName: "GLM-5.3", description: "Z.ai Coding Plan 旗舰模型；旧版旗舰型号由服务端路由到此模型。", priority: 30 },
-  { slug: "glm-5.3-flash", displayName: "GLM-5.3 Flash", description: "Z.ai Coding Plan 快速模型；旧版快速型号由服务端路由到此模型。", priority: 31 },
+  { slug: "glm-5.3-flash", displayName: "GLM-5.3 Flash", description: "Z.ai Coding Plan 快速模型；旧版快速型号由服务端路由到此模型。", priority: 31, modalities: ["text", "image"] },
 ];
 
 const knownModels = {
@@ -178,18 +180,23 @@ function readBundledCatalog() {
 async function refreshUnifiedCatalog() {
   const ids = await fetchModelIds();
   const template = await readJson(templatePath);
-  const bundled = readBundledCatalog();
+  const bundled = option("bundled-catalog") ? readBundledCatalog()
+    : flag("offline") ? (await readOfficialCache(codexHome) ?? readBundledCatalog())
+    : await fetchOfficialCatalog(codexHome);
   if (!Array.isArray(bundled?.models) || !Array.isArray(template?.models)) throw new Error("无法读取 Codex 内置模型目录。");
   const deepSeekModels = buildDeepSeekModels(ids, template);
   const deepSeekIds = new Set(deepSeekModels.map((model) => model.slug));
+  const previousCatalog = await readJson(catalogPath, {});
+  const otherProviderModels = (previousCatalog.models ?? []).filter(m => !/^(gpt-|codex-|deepseek-)/i.test(m.slug));
   const catalog = {
     ...bundled,
     fetched_at: new Date().toISOString(),
     etag: `deepseek-unified-picker-${Date.now()}`,
-    models: [...bundled.models.filter((model) => !deepSeekIds.has(model.slug)), ...deepSeekModels],
+    models: [...bundled.models.filter((model) => !deepSeekIds.has(model.slug)), ...deepSeekModels, ...otherProviderModels],
   };
   await writeAtomic(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`);
-  await writeAtomic(providerRoutingPath, `${JSON.stringify({
+  const previousRouting = await readJson(providerRoutingPath, {});
+  await writeAtomic(providerRoutingPath, `${JSON.stringify(mergeProviderRouting(previousRouting, {
     version: 1,
     default_provider: "openai",
     providers: [
@@ -197,7 +204,7 @@ async function refreshUnifiedCatalog() {
       { id: "deepseek", label: "DeepSeek API", description: "使用 Codex 专用受保护凭据，不读取 DSH 的启动环境" },
     ],
     model_providers: Object.fromEntries(ids.map((id) => [id, "deepseek"])),
-  }, null, 2)}\n`);
+  }), null, 2)}\n`);
   const currentState = (await readJson(statePath, {})) ?? {};
   await writeAtomic(statePath, `${JSON.stringify({ ...currentState, lastRefreshAt: new Date().toISOString(), modelIds: ids, compatibilityAliases, catalogPath, providerRoutingPath, unifiedCatalog: true }, null, 2)}\n`);
   console.log(`已生成统一模型列表：${bundled.models.length} 个 OpenAI 模型 + ${ids.length} 个 DeepSeek 模型。`);
@@ -405,7 +412,7 @@ async function installZhipuCodingPlan() {
     model.context_window = ZHIPU_CONTEXT_WINDOW;
     model.max_context_window = ZHIPU_CONTEXT_WINDOW;
     model.auto_compact_token_limit = ZHIPU_AUTO_COMPACT_TOKEN_LIMIT;
-    model.input_modalities = ["text"];
+    model.input_modalities = metadata?.modalities ?? ["text"];
     model.default_reasoning_level = "high";
     model.supported_reasoning_levels = supportedReasoningLevels();
     model.supported_in_api = true;
@@ -509,6 +516,10 @@ switch (command) {
   case "worker": console.log(JSON.stringify(await subagentCli(args.slice(args.indexOf(command) + 1)), null, 2)); break;
   case "context": console.log(JSON.stringify(await contextSwitchCli(args.slice(args.indexOf(command) + 1)), null, 2)); break;
   case "handoff": console.log(JSON.stringify(await handoffCli(args.slice(args.indexOf(command) + 1)), null, 2)); break;
+  case "refresh-openai":
+    try { console.log(JSON.stringify(await syncOpenAiCatalog(codexHome))); }
+    catch (error) { if (!flag("best-effort")) throw error; console.log("OpenAI directory refresh unavailable; keeping last verified catalog. " + error.message); }
+    break;
   case "refresh": await refreshCatalog(); break;
   case "refresh-unified": await refreshUnifiedCatalog(); break;
   case "install": await installUnified(); break;

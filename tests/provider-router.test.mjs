@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMainInjectionSource } from "../vendor/codex-model-picker/src/main-injection-source.mjs";
 
@@ -40,9 +42,11 @@ function waitForLine(stream, predicate, timeoutMs = 10_000) {
   });
 }
 
-function installRouter(providerByModel, responder = null) {
+function installRouter(providerByModel, responder = null, projectLoopRoots = []) {
   const captured = [];
   const viewMessages = [];
+  const capacityMessages = [];
+  const loopReads = [];
   const original = (_event, message) => {
     captured.push(message);
     return typeof responder === "function" ? responder(message) : "ok";
@@ -51,33 +55,65 @@ function installRouter(providerByModel, responder = null) {
   const context = vm.createContext({
     setTimeout,
     require(name) {
-      assert.equal(name, "electron");
-      return { ipcMain: { _invokeHandlers: handlers } };
+      if (name === "electron") return { ipcMain: { _invokeHandlers: handlers } };
+      if (name === "node:path") return path;
+      if (name === "node:fs/promises") {
+        return {
+          async readFile(file) {
+            loopReads.push(file);
+            if (file.endsWith(`${path.sep}.project-reasoning${path.sep}STATE.md`)) {
+              return "# 项目状态\n- 当前阶段：验证。";
+            }
+            const error = new Error("not found");
+            error.code = "ENOENT";
+            throw error;
+          },
+        };
+      }
+      throw new Error(`unexpected require: ${name}`);
     },
   });
-  const source = buildMainInjectionSource({ providerByModel, defaultProvider: "openai" });
+  const source = buildMainInjectionSource({
+    providerByModel,
+    defaultProvider: "openai",
+    projectLoopRoots,
+  });
   const result = new vm.Script(source).runInContext(context);
   assert.equal(result.status, "patched");
   const event = {
     sender: {
       send(channel, message) {
-        viewMessages.push({ channel, message });
+        (message.type === 'codex-capacity-turn-request' ? capacityMessages : viewMessages).push({ channel, message });
       },
     },
   };
   return {
     captured,
     viewMessages,
+    capacityMessages,
+    loopReads,
     event,
     diagnostics: result,
     handler: handlers.get("codex_desktop:message-from-view"),
   };
 }
 
-test("provider router assigns DeepSeek and OpenAI when a new task starts", () => {
+test("a held renderer settings request receives its matching completion reply", async () => {
+  const f = installRouter({"glm-5.3-flash":"zai"});
+  f.diagnostics.providerByThreadId.source = "openai";
+  await f.handler(f.event, {type:"mcp-request", request:{id:"menu-change-123",method:"thread/settings/update",params:{threadId:"source",model:"glm-5.3-flash",effort:"high"}}});
+  assert.equal(f.captured.length,0);
+  const replies=f.viewMessages.filter(x=>x.message.type==="mcp-response");
+  assert.equal(replies.length,1);
+  assert.equal(replies[0].message.message.id,"menu-change-123");
+  assert.deepEqual(Object.keys(replies[0].message.message.result),[]);
+});
+
+test("provider router assigns OpenAI, DeepSeek, and Z.ai when a new task starts", () => {
   const { captured, handler } = installRouter({
     "deepseek-flash": "deepseek",
     "deepseek-v4-pro": "deepseek",
+    "glm-5.3-flash": "zai",
   });
   handler({}, {
     type: "app-server-request",
@@ -86,8 +122,138 @@ test("provider router assigns DeepSeek and OpenAI when a new task starts", () =>
   handler({}, {
     request: { method: "thread/start", params: { model: "gpt-6-astra" } },
   });
+  handler({}, {
+    request: { method: "thread/start", params: { model: "glm-5.3-flash" } },
+  });
   assert.equal(captured[0].request.params.modelProvider, "deepseek");
   assert.equal(captured[1].request.params.modelProvider, "openai");
+  assert.equal(captured[2].request.params.modelProvider, "zai");
+});
+
+test("turn capture preserves permissions and strips recovery marker for both IPC encodings", () => {
+  for (const serialized of [false, true]) {
+    const f = installRouter({ "gpt-5.6-terra": "openai" });
+    const message = { type: "mcp-request", request: { id: "capture", method: "turn/start", params: {
+      threadId: "existing", model: "gpt-5.6-terra", input: [{ type: "text", text: "test input" }],
+      approvalPolicy: "on-request", sandboxPolicy: { type: "readOnly" }, __codexCapacityRecovery: true,
+    } } };
+    f.handler(f.event, serialized ? JSON.stringify(message) : message);
+    const capture = f.capacityMessages[0].message;
+    assert.equal(capture.type, "codex-capacity-turn-request");
+    assert.equal(capture.recovery, true);
+    assert.equal(capture.params.approvalPolicy, "on-request");
+    const actual = serialized ? JSON.parse(f.captured[0]) : f.captured[0];
+    assert.equal(actual.request.params.__codexCapacityRecovery, undefined);
+    assert.equal(actual.request.params.sandboxPolicy.type, "readOnly");
+  }
+});
+
+test("new queue input and manual effort changes invalidate recovery snapshots", () => {
+  const f = installRouter({});
+  for (const method of ['thread/queue/add','thread/settings/update']) {
+    f.handler(f.event,{request:{id:method,method,params:{threadId:'source',reasoningEffort:'low'}}});
+  }
+  const messages=f.capacityMessages;
+  assert.equal(messages.length,2);
+  assert.equal(messages.every(x=>x.message.recovery===true),true);
+});
+
+test("provider router restores the renderer hook after a Codex document reload", async () => {
+  const handlers = new Map([["codex_desktop:message-from-view", () => "ok"]]);
+  const executed = [];
+  const contents = new EventEmitter();
+  contents.getURL = () => "app://-/index.html";
+  contents.isDestroyed = () => false;
+  contents.executeJavaScript = async (source) => { executed.push(source); };
+  const app = new EventEmitter();
+  const context = vm.createContext({
+    setTimeout,
+    require(name) {
+      if (name === "electron") {
+        return {
+          ipcMain: { _invokeHandlers: handlers },
+          app,
+          webContents: { getAllWebContents: () => [contents] },
+        };
+      }
+      throw new Error(`unexpected require: ${name}`);
+    },
+  });
+  const source = buildMainInjectionSource({
+    rendererHookSource: "globalThis.__rendererHookRestored = true;",
+    rendererHookVersion: 56,
+  });
+  const diagnostics = new vm.Script(source).runInContext(context);
+  await Promise.resolve();
+  assert.equal(diagnostics.rendererHookPersistence, "active");
+  assert.equal(executed.length, 1);
+  contents.emit("did-finish-load");
+  await Promise.resolve();
+  assert.equal(executed.length, 2);
+  assert.equal(executed[1], "globalThis.__rendererHookRestored = true;");
+});
+
+test("provider router reads only the source project's fixed Loop state path", async () => {
+  const { captured, viewMessages, loopReads, event, handler } = installRouter({});
+  const result = await handler(event, {
+    request: {
+      id: "loop-read-1",
+      method: "codex/project-loop/read",
+      params: { cwd: "C:\\project", maxChars: 99_999 },
+    },
+  });
+  assert.equal(Object.keys(result).length, 0);
+  assert.equal(captured.length, 0);
+  assert.deepEqual(loopReads, [path.join("C:\\project", ".project-reasoning", "STATE.md")]);
+  assert.equal(viewMessages.length, 1);
+  assert.equal(JSON.stringify(viewMessages[0].message), JSON.stringify({
+    type: "mcp-response",
+    message: {
+    id: "loop-read-1",
+    result: {
+      status: "loaded",
+      source: ".project-reasoning/STATE.md",
+      truncated: false,
+      content: "# 项目状态\n- 当前阶段：验证。",
+    },
+    },
+  }));
+});
+
+test("provider router resolves a named execution task to its exact project Loop root", async () => {
+  const genericCwd = "C:\\Users\\Example\\Documents\\Projects";
+  const projectRoot = "C:\\Users\\Example\\Documents\\Projects\\Drawing";
+  const { loopReads, event, handler } = installRouter(
+    {},
+    null,
+    [{ cwd: genericCwd, titleIncludes: "Drawing workflow", projectRoot }],
+  );
+  await handler(event, {
+    request: {
+      id: "loop-read-cad",
+      method: "codex/project-loop/read",
+      params: { cwd: genericCwd, threadTitle: "【执行】Drawing workflow", maxChars: 8_000 },
+    },
+  });
+  assert.deepEqual(loopReads, [path.join(projectRoot, ".project-reasoning", "STATE.md")]);
+});
+
+test("provider router can map a historical workspace root to its canonical project Loop without a title rule", async () => {
+  const historicalRoot = "C:\\Users\\Example\\Documents\\OldWorkspace";
+  const canonicalRoot = "C:\\Users\\Example\\Documents\\CurrentWorkspace";
+  const { loopReads, event, handler } = installRouter(
+    {},
+    null,
+    [{ cwd: historicalRoot, projectRoot: canonicalRoot }],
+  );
+  await handler(event, {
+    request: {
+      id: "loop-read-framework",
+      method: "codex/project-loop/read",
+      params: { cwd: historicalRoot, threadTitle: "【项目】Skill管理", maxChars: 8_000 },
+    },
+  });
+  assert.deepEqual(loopReads, [path.join(canonicalRoot, ".project-reasoning", "STATE.md")]);
 });
 
 test("provider router assigns providers when an existing task resumes or forks", () => {
@@ -216,6 +382,86 @@ test("provider router only holds a verified cross-provider model switch", async 
   });
   assert.equal(captured.length, 1);
   assert.equal(viewMessages.length, 1);
+});
+
+test("provider-family sync keeps an external task external after a stale OpenAI model read", async () => {
+  const { captured, viewMessages, event, diagnostics, handler } = installRouter({
+    "glm-5.3-flash": "zai",
+  });
+  await handler(event, {
+    request: {
+      id: "provider-sync-1",
+      method: "codex/provider-families/sync",
+      params: {
+        version: 1,
+        providerByThreadId: { "zai-thread": "zai" },
+      },
+    },
+  });
+  await handler(event, {
+    request: { method: "thread/read", params: { threadId: "zai-thread" } },
+  });
+  diagnostics.providerByThreadId["zai-thread"] = "openai";
+  const intercepted = await handler(event, {
+    request: {
+      method: "thread/settings/update",
+      params: { threadId: "zai-thread", model: "gpt-5.6-terra" },
+    },
+  });
+  assert.equal(Object.keys(intercepted).length, 0);
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].request.method, "thread/read");
+  assert.equal(viewMessages.at(-1).message.type, "codex-provider-switch-request");
+  assert.equal(viewMessages.at(-1).message.provider, "openai");
+  assert.equal(diagnostics.familyProviderByThreadId["zai-thread"], "zai");
+});
+
+test("provider router preserves an access update while routing an external model switch", async () => {
+  const { captured, viewMessages, event, diagnostics, handler } = installRouter({
+    "deepseek-flash": "deepseek",
+  });
+  diagnostics.providerByThreadId["deepseek-thread"] = "deepseek";
+  await handler(event, {
+    request: {
+      method: "thread/settings/update",
+      params: {
+        threadId: "deepseek-thread",
+        model: "gpt-5.6-sol",
+        sandbox: "elevated",
+        approvalPolicy: "on-request",
+      },
+    },
+  });
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].request.params.sandbox, "elevated");
+  assert.equal(captured[0].request.params.approvalPolicy, "on-request");
+  assert.equal("model" in captured[0].request.params, false);
+  assert.equal(viewMessages.length, 1);
+  assert.equal(viewMessages[0].message.provider, "openai");
+  assert.equal(diagnostics.sanitizedExternalModelUpdates, 1);
+});
+
+test("provider router never forwards a GLM model from an untracked OpenAI task", async () => {
+  const { captured, viewMessages, event, diagnostics, handler } = installRouter({
+    "glm-5.3-flash": "zai",
+  });
+  await handler(event, {
+    request: {
+      method: "thread/settings/update",
+      params: {
+        threadId: "openai-thread",
+        model: "glm-5.3-flash",
+        reasoningEffort: "high",
+        sandbox: "elevated",
+      },
+    },
+  });
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].request.params.sandbox, "elevated");
+  assert.equal("model" in captured[0].request.params, false);
+  assert.equal(viewMessages.length, 1);
+  assert.equal(viewMessages[0].message.provider, "zai");
+  assert.equal(diagnostics.sanitizedExternalModelUpdates, 1);
 });
 
 test("provider router leaves provider sticky when resume or fork has no model choice", () => {

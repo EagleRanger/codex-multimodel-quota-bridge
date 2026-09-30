@@ -1,5 +1,6 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { buildMainInjectionSource, PROVIDER_ROUTER_VERSION } from "./main-injection-source.mjs";
+import { buildInjectionSource, HOOK_VERSION } from "./injection-source.mjs";
 import { isRetryableProviderRouterStatus } from "./main-injector-policy.mjs";
 
 const args = new Map(process.argv.slice(2).map((arg) => {
@@ -13,6 +14,15 @@ const providerByModel = args.get("provider-map")
   ? JSON.parse(Buffer.from(args.get("provider-map"), "base64url").toString("utf8"))
   : {};
 const defaultProvider = args.get("default-provider") || "openai";
+const projectLoopRoots = args.get("project-loop-roots")
+  ? JSON.parse(Buffer.from(args.get("project-loop-roots"), "base64url").toString("utf8"))
+  : [];
+const catalogModelSlugs = args.get("catalog-models")
+  ? JSON.parse(Buffer.from(args.get("catalog-models"), "base64url").toString("utf8"))
+  : [];
+const includedModelSlugs = args.get("include-models")
+  ? JSON.parse(Buffer.from(args.get("include-models"), "base64url").toString("utf8"))
+  : [];
 const timeoutMs = 30_000;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -81,7 +91,17 @@ function connectInspector(webSocketUrl) {
   };
 }
 
-const source = buildMainInjectionSource({ providerByModel, defaultProvider });
+const rendererHookSource = buildInjectionSource({
+  catalogModels: catalogModelSlugs,
+  additionalModels: includedModelSlugs,
+});
+const source = buildMainInjectionSource({
+  providerByModel,
+  defaultProvider,
+  projectLoopRoots,
+  rendererHookSource,
+  rendererHookVersion: HOOK_VERSION,
+});
 const target = await waitForInspectorTarget();
 const inspector = connectInspector(target.webSocketDebuggerUrl);
 await inspector.opened;

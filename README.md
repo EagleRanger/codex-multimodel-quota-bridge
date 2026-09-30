@@ -2,51 +2,42 @@
 
 **Codex Desktop / Windows · OpenAI + DeepSeek + GLM · model switching · cross-provider conversation handoff · quota sidebar widget**
 
-Windows 上的实验性 Codex Desktop 本地扩展包，含两个可独立调用的 Skill：
+这是面向 Windows Codex Desktop 的实验性本地扩展，包含两个可独立调用的 Skill：
 
-- `codex-inline-quota-widget`：参考同类侧栏额度工具后，接在既有多模型插件上的自制三源 API 显示小窗口；在 Codex 左下角显示 OpenAI、GLM、DeepSeek 的紧凑摘要，点击后展开详情。
-- `codex-multimodel-bridge`：在右下角选择 OpenAI、DeepSeek、Z.ai GLM；同供应商直接切换，跨供应商以配对任务和受限增量交接自动接续对话。
+- `codex-multimodel-bridge`：在右下角模型菜单选择 OpenAI、DeepSeek、Z.ai GLM，跨供应商复用配对任务并接续工作。
+- `codex-inline-quota-widget`：在左侧栏个人资料上方显示 OpenAI、GLM、DeepSeek 的只读额度摘要，点击查看详情。
 
-这不是 OpenAI 官方产品，不授予模型、账户、API 或服务权限。它不改 WindowsApps 内的 Codex 文件，但会以本机回环 DevTools 接口在运行期挂接界面与路由；Codex 更新后必须重新验证兼容性。
+本项目不是 OpenAI 官方产品，也不提供模型账户或 API 权限。它不修改 WindowsApps 中的 Codex 文件；运行时使用用户级 `CODEX_CLI_PATH` 指向版本化 app-server 代理，并维护界面模型菜单的挂载。Codex 更新后需要重新验证兼容性。
+
+## v2.0.0 更新
+
+- **新版路由与启动**：接入 app-server 代理；冷启动在同一次启动中有界等待，重复启动采用单实例锁。页面刷新后由本地 hook keeper 恢复菜单；只看到菜单或进程存在仍不代表后端路由已生效。
+- **模型目录**：从当前 ChatGPT 登录态可访问的 OpenAI 官方目录更新 OpenAI 部分，保留 DeepSeek 与 Z.ai；运行时定期复查，失败时保留上次成功目录。不为目录更新强制重启正在运行的任务。
+- **跨供应商接续**：每个任务族为 OpenAI、DeepSeek、Z.ai 保留配对槽位。先读取该项目唯一的 Loop 热状态，再提取最近用户与助手文本；Loop 最多 8,000 字符，交接包合计最多 14,000 字符，不复制工具输出或私有推理。切换回执可在确认丢失后用于对账，结果不明时不自动新建或重放。
+- **定时任务绑定**：来源任务有 heartbeat 时，切换前逐项迁移到目标配对任务并读回；迁移、回滚或绑定状态无法确认时，保留来源任务，不把基础切换完成误写为定时任务接续成功。
+- **容量错误接续**：仅对有完整原生证据的容量不足或服务器过载轮次尝试一次安全接续；已出现工具执行、助手输出、附件或不明结果时停止自动重放。隔离故障注入通过不代表真实容量故障已自然验收。
+- **额度小窗口**：继续显示 OpenAI 的本机 Codex 周额度回执、GLM 5 小时与每周窗口、DeepSeek 官方人民币余额；不可读时显示不可用，不推算额度或发起模型调用。
 
 ## 搜索与发现词
 
-适用于搜索这些需求：`Codex Desktop Windows 多模型`、`Codex DeepSeek GLM 接入`、`Codex 右下角模型切换`、`Codex 跨供应商对话接续`、`Codex quota sidebar widget`、`Codex API 额度左下角`、`OpenAI DeepSeek GLM quota`、`multi-provider model routing`。
+`Codex Desktop Windows 多模型`、`Codex DeepSeek GLM 接入`、`Codex 右下角模型切换`、`Codex 跨供应商对话接续`、`Codex 项目 Loop 交接`、`Codex heartbeat 模型切换迁移`、`Codex app-server CODEX_CLI_PATH`、`Codex 自动刷新模型目录`、`Codex quota sidebar widget`、`OpenAI DeepSeek GLM API 额度`。
 
-## 额度小窗口：范围与差异
+## 使用与验收
 
-发布前的同类对比已确认：[Codex Quota](https://github.com/keaipiao/codex-quota) 同样在 Windows Codex 侧栏底部提供原生感、只读的额度面板。因此本组件不声称自己是第一个、唯一的同类产品，定位就是“参考同类实现后自行做的 API 显示小窗口”。
+1. 准备 Windows 10/11、已正常安装的 Codex Desktop 和 Node.js 22+，把整个包解压到稳定目录。按 `skills/` 中的说明配置 DeepSeek、Z.ai 的独立 Windows DPAPI 凭据；不要复制他人的账号配置或加密文件。
+2. 完全退出旧 Codex，使用 `启动-Codex-多模型.cmd` 启动。首次启动要核对真实后端代理、右下角模型菜单和左侧额度栏；`scripts/run-manager.ps1 status` 可查看本机状态。需要时用 `刷新-模型目录.cmd` 主动刷新；`恢复-OpenAI.cmd` 用于恢复安装前的 OpenAI 路由设置。
+3. 分别用 OpenAI、DeepSeek、GLM 做各自有权限的新任务，再在一个已核对的任务族做跨供应商往返，验证目标供应商、历史可读、窗口选中、输入框可编辑与来源归档。若任务绑定 heartbeat，还要核对定时任务目标；额度栏要实机展开并刷新。
 
-当前差别是：Codex Quota 专注于 Codex 通用额度，并提供完整的 app-server、跨侧栏生命周期和缓存刷新体系；本组件接入现有多模型插件，只显示三源摘要——OpenAI 的本机最近额度回执、GLM 的 5 小时/每周窗口、DeepSeek 的官方余额——并遵循当前 Codex 侧栏和个人资料菜单的视觉样式。它不做历史曲线、后台监控、托盘常驻或独立黑色浮窗。
+静态测试、启动检查、真实任务切换、模型回答与跨机器兼容性是不同验收层次。仓库随附 `scripts/verify-runtime-acceptance.mjs`、`scripts/verify-handoff-semantics.mjs`、`scripts/verify-capacity-runtime.mjs`，接收方可在自己的环境中按需运行。`恢复-OpenAI.cmd` 不关闭独立的 DeepSeek Harness。
 
-GLM 监控端点没有公开文档：结构不匹配或请求失败就显示“暂时无法读取”，不根据 token 估算。凭据仅由 Windows DPAPI 脚本传入本机子进程内存；不会写入网页、URL、浏览器存储或日志。
+同供应商内换模型沿用当前任务。跨供应商交接材料会发送给目标供应商；是否允许发送私人材料取决于用户对该供应商的授权。不同供应商的图像、工具、MCP 和桌面控制能力需分别验证，菜单可选不表示能力等价。
 
-## 多模型接入与切换
+## 额度栏定位和同类参考
 
-右下角模型菜单可选择 OpenAI、DeepSeek 和 Z.ai GLM：
+[Codex Quota](https://github.com/keaipiao/codex-quota) 也提供 Windows Codex 侧栏额度面板。本组件是参考同类产品后自行实现、与多模型插件集成的三源 API 显示小窗口，不宣称首创或唯一。GLM 监控接口尚无公开文档，响应结构不符时会显示不可读取。额度读取经本机 app-server 代理访问 `127.0.0.1:18781`；DeepSeek 与 Z.ai 凭据仅由 Windows DPAPI 助手注入本机子进程内存。
 
-- 同一供应商内在当前任务继续切换模型。
-- 跨供应商时，首次创建目标供应商配对任务；之后复用该任务，只发送最近 6 轮、至多 12,000 字符的用户/助手增量交接，不复制工具输出或私有推理。
-- 当前已验证的目录中，`deepseek-flash` 标记为 `text,image`；GLM 当前以文本模型接入。不要把菜单可选误读成各供应商的图片、MCP、桌面控制能力完全等价。
+## 来源、许可与贡献
 
-任何交接都会将所选内容发给目标供应商。私人聊天、密钥、未授权文件或整段历史不应进入交接包。共享桌面、同一文件、账户和发布入口仍应串行；自动接续不是自动验收。
-
-## 安装与首验
-
-1. 仅在 Windows 10/11、已正常安装 Codex Desktop、Node.js 22+ 可用的电脑使用。
-2. 解压整个包到稳定目录；不要从临时下载目录直接建桌面快捷方式。
-3. 先按 `skills/` 中对应 Skill 配置凭据与模型目录，再完全退出 Codex 后使用 `启动-Codex-多模型.cmd` 启动。
-4. 首次分别验证一个 OpenAI、一个 DeepSeek、一个 GLM 新任务；再做一次跨供应商切换和一次额度栏刷新。任一项失败时保留原配置与日志，不要重复尝试带写入的工作。
-
-## 借鉴、来源与许可
-
-- 本包包含并修改了 [Mochall/codex-model-picker](https://github.com/Mochall/codex-model-picker) 的 MIT 授权源码；完整归属与许可证见 `vendor/codex-model-picker/` 和 `THIRD_PARTY_NOTICES.md`。
-- [Codex Quota](https://github.com/keaipiao/codex-quota) 是额度小窗口的同类功能与架构参考；本包没有复制其源码。完整对比见上文。
-- [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch) 仅用于调研多供应商额度产品的本地优先、失败不估算边界；本包没有复制其 GPL-3.0 源码、二进制或界面。
-- 插件文件布局遵循 [OpenAI 官方插件打包文档](https://developers.openai.com/zh-Hans/plugins/build/plugins)。官方文档只说明结构与分发方式，不代表 OpenAI 对本项目的背书。
-
-本包新增与修改部分采用 MIT；第三方部分以其各自许可证为准。
-
-## 贡献
-
-EagleRanger 负责需求、产品取舍、真实环境验收与发布；OpenAI Codex 协助 Skill 规范化、打包、验证设计、来源标注和发布核对。
+- 包含并修改了 [Mochall/codex-model-picker](https://github.com/Mochall/codex-model-picker) 的 MIT 源码；许可证保留在 `vendor/codex-model-picker/LICENSE`。
+- [Codex Quota](https://github.com/keaipiao/codex-quota) 与 [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch) 是同类产品和边界研究来源；本包未复制其源码。归属说明见 `THIRD_PARTY_NOTICES.md`。
+- 新增与修改部分按本仓库 `LICENSE` 的 MIT 条款发布。EagleRanger 负责需求、产品取舍、实机验收与发布；OpenAI Codex 协助整理、测试、打包和发布核对。

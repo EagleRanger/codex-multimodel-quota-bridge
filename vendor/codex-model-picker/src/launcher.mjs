@@ -21,10 +21,14 @@ import {
   readRunningCodexProcesses,
 } from "./app-discovery.mjs";
 import { fetchDevToolsTargets } from "./devtools.mjs";
+import { verifyAppServerProxy } from "./proxy-doctor.mjs";
+import { HOOK_VERSION } from "./injection-source.mjs";
 
 const scriptRoot = fileURLToPath(new URL(".", import.meta.url));
 const injectorPath = join(scriptRoot, "injector.mjs");
 const mainInjectorPath = join(scriptRoot, "main-injector.mjs");
+const keeperPath = join(scriptRoot, "renderer-hook-keeper.mjs");
+const keeperStatePath = join(runtimeRoot, "renderer-hook-keeper.json");
 const passedPort = Number(
   process.argv.find((arg) => arg.startsWith("--port="))?.split("=")[1] ?? 0,
 );
@@ -33,6 +37,7 @@ const passedMainPort = Number(
 );
 const noWaitOnError = process.argv.includes("--no-wait");
 const doctorMode = process.argv.includes("--doctor");
+const proxyMode = !process.argv.includes("--legacy-main");
 const windowsRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
 const windowsPowerShell = join(
   windowsRoot,
@@ -50,6 +55,29 @@ async function log(message) {
     `[${new Date().toISOString()}] ${message}\n`,
     "utf8",
   );
+}
+
+async function keepRendererHook(port) {
+  const previous = await readJson(keeperStatePath, {});
+  let previousAlive = false;
+  try { if (Number.isInteger(previous?.pid)) { process.kill(previous.pid, 0); previousAlive = true; } } catch {}
+  if (previous?.port === port && previous?.hookVersion === HOOK_VERSION &&
+      previousAlive && previous?.status === "attached" &&
+      Date.now() - Date.parse(previous.checkedAt ?? 0) < 10_000) return;
+  const child = spawn(process.execPath, [keeperPath, String(port)], {
+    detached: true, windowsHide: true, stdio: "ignore",
+  });
+  child.unref();
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const state = await readJson(keeperStatePath, {});
+    if (state?.pid === child.pid && state?.status === "attached" && state?.hookVersion === HOOK_VERSION) {
+      await log(`Renderer hook keeper attached on port ${port}, pid ${child.pid}.`);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("模型菜单的持续加载服务未就绪；启动验收未通过。请查看 renderer-hook-keeper.log。");
 }
 
 async function writeState(
@@ -134,7 +162,7 @@ async function waitForCodexExit(additionalAppPaths = [], timeoutMs = 60_000) {
     if (!isCodexRunning(additionalAppPaths)) return true;
     if (Date.now() >= nextProgressAt) {
       const secondsLeft = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
-      console.log("[等待] 旧 Codex 仍在退出，最多再等待 " + secondsLeft + " 秒…");
+      console.log("[等待] Codex 仍在运行，请从系统托盘完全退出；最多再等待 " + secondsLeft + " 秒…");
       nextProgressAt = Date.now() + 5_000;
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -268,10 +296,8 @@ async function startCodex(port, mainInspectorPort, runtimeConfig) {
     );
   }
 
-  const launchArguments = [
-    `--remote-debugging-port=${port}`,
-    `--inspect=127.0.0.1:${mainInspectorPort}`,
-  ];
+  const launchArguments = [`--remote-debugging-port=${port}`];
+  if (!proxyMode) launchArguments.push(`--inspect=127.0.0.1:${mainInspectorPort}`);
   let launchedProcessId;
   try {
     const child = spawn(appPath, launchArguments, {
@@ -291,6 +317,7 @@ async function startCodex(port, mainInspectorPort, runtimeConfig) {
     {
       port,
       mainInspectorPort,
+      routingMode: proxyMode ? "app-server-proxy" : "main-inspector",
       appPath,
       appPathSource,
       appVersion,
@@ -300,9 +327,9 @@ async function startCodex(port, mainInspectorPort, runtimeConfig) {
     },
     { resetOverride: true },
   );
-  await log(
-    `Started Codex ${appVersion} on loopback renderer port ${port} and main-process inspector port ${mainInspectorPort}.`,
-  );
+  await log(proxyMode
+    ? `Started Codex ${appVersion} on loopback renderer port ${port}; app-server proxy verification is pending.`
+    : `Started Codex ${appVersion} on loopback renderer port ${port} and main-process inspector port ${mainInspectorPort}.`);
 }
 
 async function inject(
@@ -349,7 +376,12 @@ async function inject(
   }
 }
 
-function runMainProviderInjector(mainInspectorPort, providerRouting) {
+function runMainProviderInjector(
+  mainInspectorPort,
+  providerRouting,
+  catalogModelSlugs,
+  includedModelSlugs,
+) {
   const result = spawnSync(process.execPath, [
     mainInjectorPath,
     `--port=${mainInspectorPort}`,
@@ -357,6 +389,9 @@ function runMainProviderInjector(mainInspectorPort, providerRouting) {
     `--state=${statePath}`,
     `--provider-map=${Buffer.from(JSON.stringify(providerRouting.model_providers ?? {})).toString("base64url")}`,
     `--default-provider=${providerRouting.default_provider ?? "openai"}`,
+    `--project-loop-roots=${Buffer.from(JSON.stringify(providerRouting.project_loop_roots ?? [])).toString("base64url")}`,
+    `--catalog-models=${Buffer.from(JSON.stringify(catalogModelSlugs)).toString("base64url")}`,
+    `--include-models=${Buffer.from(JSON.stringify(includedModelSlugs)).toString("base64url")}`,
   ], {
     encoding: "utf8",
     windowsHide: true,
@@ -430,11 +465,13 @@ try {
     }
 
     port = await getFreeLoopbackPort();
-    mainInspectorPort = await getFreeLoopbackPort();
-    while (mainInspectorPort === port) mainInspectorPort = await getFreeLoopbackPort();
+    if (!proxyMode) {
+      mainInspectorPort = await getFreeLoopbackPort();
+      while (mainInspectorPort === port) mainInspectorPort = await getFreeLoopbackPort();
+    } else mainInspectorPort = 0;
     await startCodex(port, mainInspectorPort, runtimeConfig);
   } else {
-    if (!mainInspectorPort) {
+    if (!proxyMode && !mainInspectorPort) {
       throw new Error(
         "当前 Codex 没有启用模型供应商路由接口。请先完全退出 Codex，再使用统一模型快捷方式启动。",
       );
@@ -451,18 +488,35 @@ try {
       appVersion: installedApp.appVersion,
       attachedAt: new Date().toISOString(),
     });
-    await log(`Attaching to Codex on renderer port ${port} and main-process inspector port ${mainInspectorPort}.`);
+    await log(proxyMode
+      ? `Attaching to Codex on renderer port ${port}; verifying app-server proxy.`
+      : `Attaching to Codex on renderer port ${port} and main-process inspector port ${mainInspectorPort}.`);
   }
 
-  runMainProviderInjector(mainInspectorPort, providerRouting);
+  if (proxyMode) {
+    const providers = [providerRouting.default_provider ?? "openai", ...Object.values(providerRouting.model_providers ?? {})];
+    const proxyStatus = await verifyAppServerProxy(port, [...new Set(providers)]).catch((error) => {
+      throw new Error(`当前 Codex 后端尚未加载多模型路由。请完全退出 Codex 后用多模型入口重新打开；原任务不会被自动结束。详情：${error.message}`);
+    });
+    await writeState({ routingMode: "app-server-proxy", mainInspectorPort: null, proxyStatus });
+    await log(`App-server proxy verified: version ${proxyStatus.version}, pid ${proxyStatus.pid}.`);
+  } else {
+    runMainProviderInjector(
+      mainInspectorPort,
+      providerRouting,
+      catalogModelSlugs,
+      includedModelSlugs,
+    );
+  }
   await inject(
     port,
     effectiveRuntimeConfig,
     catalogModelSlugs,
     includedModelSlugs,
   );
+  await keepRendererHook(port);
   await log(
-    `Model picker ${doctorMode ? "UI" : "config"} and provider router verified.`,
+    `Model picker ${doctorMode ? "UI" : "config"} and ${proxyMode ? "app-server proxy" : "main-process router"} verified.`,
   );
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);

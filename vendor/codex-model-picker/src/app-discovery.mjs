@@ -100,19 +100,29 @@ export function readRunningCodexProcesses(additionalAppPaths = []) {
 
     const parsed = JSON.parse(output);
     return (Array.isArray(parsed) ? parsed : [parsed])
+      .map((process) => {
+        const commandLine = process?.CommandLine || "";
+        const commandPath = commandLine.match(/^\s*"([^"]+ChatGPT\.exe)"/i)?.[1] ?? "";
+        return {
+          ...process,
+          detectedPath: typeof process?.ExecutablePath === "string" && process.ExecutablePath
+            ? process.ExecutablePath
+            : commandPath,
+        };
+      })
       .filter(
         (process) =>
           Number.isInteger(process?.ProcessId) &&
-          typeof process?.ExecutablePath === "string" &&
+          typeof process?.detectedPath === "string" && process.detectedPath &&
           (
-            isLikelyCodexAppPath(process.ExecutablePath) ||
-            acceptedPaths.has(normalizePath(process.ExecutablePath))
+            isLikelyCodexAppPath(process.detectedPath) ||
+            acceptedPaths.has(normalizePath(process.detectedPath))
           ) &&
           !/(?:^|\s)--type=/i.test(process.CommandLine || ""),
       )
       .map((process) => ({
         processId: process.ProcessId,
-        appPath: process.ExecutablePath,
+        appPath: process.detectedPath,
       }));
   } catch {
     return [];

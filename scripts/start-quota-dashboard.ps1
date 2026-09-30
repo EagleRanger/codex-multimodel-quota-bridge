@@ -1,4 +1,4 @@
-param(
+﻿param(
     [int]$Port = 18781,
     [switch]$NoOpen
 )
@@ -9,11 +9,24 @@ $health = "http://127.0.0.1:$Port/health"
 $server = Join-Path $PSScriptRoot 'quota-dashboard.mjs'
 
 function Test-Dashboard {
-    try { $result = Invoke-RestMethod -Uri $health -TimeoutSec 2; return $result.ok -eq $true -and $result.service -eq 'codex-quota-dashboard' }
+    try { $result = Invoke-RestMethod -Uri $health -TimeoutSec 2; return $result.ok -eq $true -and $result.service -eq 'codex-quota-dashboard' -and $null -ne $result.catalogRefresh }
     catch { return $false }
 }
 
 if (-not (Test-Dashboard)) {
+    # Replace only this plugin's old dashboard instance. A foreign listener (or
+    # DSH) must never be terminated to reclaim the port.
+    $listener = Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listener) {
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)" -ErrorAction SilentlyContinue
+        if ($owner -and $owner.Name -ieq 'node.exe' -and $owner.CommandLine -like "*$server*") {
+            Stop-Process -Id $owner.ProcessId -ErrorAction Stop
+            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+                Start-Sleep -Milliseconds 150
+                if (-not (Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { break }
+            }
+        } else { throw "端口 $Port 被其他程序占用；未结束任何外部进程。" }
+    }
     $nodeCandidates = @(@(
         (Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
         (Get-ChildItem -LiteralPath "$env:LOCALAPPDATA\OpenAI\Codex\runtimes\cua_node" -Filter node.exe -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName),

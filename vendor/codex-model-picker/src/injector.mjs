@@ -12,7 +12,11 @@ import {
   HOOK_VERSION,
 } from "./injection-source.mjs";
 import { createCdpClient } from "./cdp-client.mjs";
-import { fetchDevToolsTargets, selectCodexTaskPage } from "./devtools.mjs";
+import {
+  fetchDevToolsTargets,
+  selectCodexAppPages,
+  selectCodexTaskPage,
+} from "./devtools.mjs";
 
 const args = new Map(
   process.argv.slice(2).map((arg) => {
@@ -26,6 +30,7 @@ const logPath = args.get("log");
 const statePath = args.get("state");
 const catalogPath = args.get("catalog");
 const doctorMode = args.has("doctor");
+const hotListenerOk = args.has("hot-listener-ok");
 const expectedModelSlugs = args.get("expected-models")
   ? JSON.parse(
       Buffer.from(args.get("expected-models"), "base64url").toString("utf8"),
@@ -42,6 +47,9 @@ const catalogModelSlugs = args.get("catalog-models")
     )
   : [];
 const requireAllExpectedVisible = args.get("require-visible") === "true";
+if (catalogModelSlugs.length === 0 || additionalModelSlugs.length === 0) {
+  throw new Error("Model picker injection requires the current model catalog; refusing an empty-catalog hot update.");
+}
 const hookVersion = HOOK_VERSION;
 const timeoutMs = 30_000;
 const uiTimeoutMs = 60_000;
@@ -163,7 +171,13 @@ try {
       installedAt: new Date().toISOString(),
     },
   });
-  await cdp.send("Page.reload", { ignoreCache: false });
+  // Reloading the whole desktop after every picker update can leave an active
+  // Codex renderer unresponsive. Install the hook for future documents, then
+  // apply it to the current document directly without disturbing its task UI.
+  await cdp.send("Runtime.evaluate", {
+    expression: injectionSource,
+    awaitPromise: true,
+  });
 
   const deadline = Date.now() + timeoutMs;
   let verification;
@@ -174,7 +188,10 @@ try {
       expression: `(() => {
         const statsig = globalThis.__STATSIG__;
         const clients = Object.values(statsig?.instances ?? {});
-        const client = statsig?.firstInstance ?? clients[0];
+        let client = statsig?.firstInstance ?? clients[0];
+        if (!client && typeof statsig?.instance === "function") {
+          try { client = statsig.instance(); } catch {}
+        }
         const diagnostics = globalThis.__CODEX_MODEL_PICKER_OVERRIDE__;
         if (client && diagnostics && !diagnostics.scanCompleted) {
           const configNames =
@@ -197,6 +214,9 @@ try {
           patched:
             client?.__codexModelPickerPatchVersion === ${hookVersion},
           status: diagnostics?.status,
+          hookVersion: diagnostics?.hookVersion,
+          providerSwitchListenerInstalled:
+            typeof globalThis.__CODEX_PROVIDER_SWITCH_LISTENER__ === "function",
           configNames: diagnostics?.configNames ?? [],
           configName: diagnostics?.configName ?? null,
           shapeKeys: diagnostics?.shapeKeys ?? [],
@@ -238,19 +258,37 @@ try {
       await log(`Override verified: ${JSON.stringify(verification)}.`);
       break;
     }
+    if (
+      hotListenerOk &&
+      verification?.readyState === "complete" &&
+      verification?.hookVersion === hookVersion &&
+      verification?.providerSwitchListenerInstalled === true
+    ) {
+      await log(`Hot listener became ready: ${JSON.stringify(verification)}.`);
+      break;
+    }
   }
 
-  if (
-    verification?.status !== "matched" ||
-    verification?.configNames?.length !== 1 ||
+  const fullConfigVerified = Boolean(
+    verification?.status === "matched" &&
+    verification?.configNames?.length === 1 &&
     (
-      verification?.overrideApplied !== false &&
+      verification?.overrideApplied === false ||
       (
-        verification?.useHiddenModels !== false ||
-        !Array.isArray(verification?.availableModels) ||
-        verification.availableModels.length !== 0
+        verification?.useHiddenModels === false &&
+        Array.isArray(verification?.availableModels) &&
+        verification.availableModels.length === 0
       )
     )
+  );
+  const hotListenerVerified = Boolean(
+    hotListenerOk &&
+    verification?.readyState === "complete" &&
+    verification?.hookVersion === hookVersion &&
+    verification?.providerSwitchListenerInstalled === true
+  );
+  if (
+    !fullConfigVerified && !hotListenerVerified
   ) {
     throw new Error(
       `Codex loaded, but the model-picker override was not verified: ${JSON.stringify(verification)}`,
@@ -260,25 +298,64 @@ try {
   const compatibility = {
     hookVersion,
     scriptIdentifier,
-    status: doctorMode ? "ui_verified" : "config_verified",
+    status: fullConfigVerified
+      ? (doctorMode ? "ui_verified" : "config_verified")
+      : "hot_listener_verified",
     appVersion: previousState?.appVersion ?? "unknown",
     statsigHook: "overrideAdapter.getDynamicConfigOverride",
-    configName: verification.configName,
-    configShapeKeys: verification.shapeKeys,
-    configFingerprint: verification.shapeKeys.join("|"),
-    detectedConfigCount: verification.configNames.length,
+    configName: verification.configName ?? null,
+    configShapeKeys: verification.shapeKeys ?? [],
+    configFingerprint: (verification.shapeKeys ?? []).join("|"),
+    detectedConfigCount: verification.configNames?.length ?? 0,
     scannedConfigCount: verification.scannedConfigCount,
-    originalAvailableModels: verification.originalAvailableModels,
+    originalAvailableModels: verification.originalAvailableModels ?? [],
     originalDefaultModel: verification.originalDefaultModel,
     effectiveDefaultModel: verification.effectiveDefaultModel,
     catalogModels: verification.catalogModels,
-    selectedCatalogModels: verification.additionalModels,
-    bypassedModels: verification.actualAddedModels,
+    selectedCatalogModels: verification.additionalModels ?? [],
+    bypassedModels: verification.actualAddedModels ?? [],
     overrideApplied: verification.overrideApplied,
     runtimeErrors,
     verifiedAt: new Date().toISOString(),
   };
-  if (doctorMode) {
+  const secondaryInstallations = [];
+  for (const appPage of selectCodexAppPages(
+    await fetchDevToolsTargets(port),
+  ).filter((candidate) => candidate.webSocketDebuggerUrl !== page.webSocketDebuggerUrl)) {
+    let secondaryCdp;
+    try {
+      secondaryCdp = createCdpClient(appPage.webSocketDebuggerUrl);
+      await secondaryCdp.opened;
+      await secondaryCdp.send("Page.enable");
+      await secondaryCdp.send("Runtime.enable");
+      const secondaryScript = await secondaryCdp.send(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: injectionSource },
+      );
+      await secondaryCdp.send("Runtime.evaluate", {
+        expression: injectionSource,
+        awaitPromise: true,
+      });
+      secondaryInstallations.push({
+        identifier: secondaryScript.identifier,
+        targetId: appPage.id,
+        url: appPage.url,
+      });
+      await log(`Installed hot listener on ${appPage.url}.`);
+    } catch (error) {
+      await log(
+        `Optional Codex page ${appPage.url} stayed untouched: ${error.message}.`,
+      );
+    } finally {
+      secondaryCdp?.close();
+    }
+  }
+  compatibility.secondaryScriptIdentifiers = secondaryInstallations;
+  compatibility.allAppPagesCovered =
+    secondaryInstallations.length + 1 === selectCodexAppPages(
+      await fetchDevToolsTargets(port),
+    ).length;
+  if (doctorMode && fullConfigVerified) {
     if (!catalogPath) {
       throw new Error("Doctor mode requires --catalog.");
     }
@@ -305,6 +382,13 @@ try {
       verifiedAt: new Date().toISOString(),
     };
     await log(`UI doctor verified: ${JSON.stringify(compatibility.uiDoctor)}.`);
+  } else if (hotListenerVerified) {
+    compatibility.hotUpdate = {
+      status: "listener_verified_current_page_config_preserved",
+      futureDocumentScriptInstalled: true,
+      verifiedAt: new Date().toISOString(),
+    };
+    await log(`Hot listener verified without reloading the current task: ${JSON.stringify(compatibility.hotUpdate)}.`);
   }
 
   await writeState({ override: compatibility });
@@ -316,9 +400,8 @@ try {
       await cdp.send("Page.removeScriptToEvaluateOnNewDocument", {
         identifier: currentIdentifier,
       });
-      await cdp.send("Page.reload", { ignoreCache: false });
       await log(
-        `Removed failed injection script ${currentIdentifier} and restored the normal page.`,
+        `Removed failed injection script ${currentIdentifier} without reloading the current page.`,
       );
     } catch (cleanupError) {
       await log(`Failed to clean up injection: ${cleanupError.message}.`);

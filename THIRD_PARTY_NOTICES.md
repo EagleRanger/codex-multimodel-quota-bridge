@@ -10,5 +10,9 @@ Licensed under the MIT License. The copied source and its complete license are r
 
 ## Research and comparison only
 
-- [keaipiao/codex-quota](https://github.com/keaipiao/codex-quota) was reviewed as a same-category Windows Codex sidebar quota project. No source was copied into this package.
-- [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch) was reviewed for local-first multi-provider quota product boundaries. No GPL-3.0 source, binary, UI, or other code from onWatch is included in this package.
+- [keaipiao/codex-quota](https://github.com/keaipiao/codex-quota) was reviewed as a comparable Windows Codex sidebar quota project. Its source is not copied here.
+- [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch) informed local-first, fail-closed quota product boundaries. No GPL-3.0 source, binary, or UI from onWatch is included here.
+
+## Runtime packaging
+
+This repository and its v2.0.0 release ZIP do not bundle Node.js, Codex Desktop, provider credentials, or account data. Install Node.js 22+ separately before using the launcher.

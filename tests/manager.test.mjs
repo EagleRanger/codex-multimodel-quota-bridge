@@ -13,10 +13,15 @@ const manager = join(pluginRoot, "scripts", "manager.mjs");
 
 test("Windows PowerShell entry scripts keep their UTF-8 BOM", async () => {
   const scripts = [
+    "codex-deepseek-token.ps1",
+    "codex-zhipu-token.ps1",
     "launch-deepseek.ps1",
+    "migrate-credentials.ps1",
     "run-handoff.ps1",
     "run-manager.ps1",
     "start-compat.ps1",
+    "start-quota-dashboard.ps1",
+    "switch-provider.ps1",
   ];
   for (const script of scripts) {
     const content = await readFile(join(pluginRoot, "scripts", script));
@@ -246,6 +251,8 @@ test("Z.ai install is additive, uses DPAPI auth, and can be removed cleanly", as
 
     const catalog = JSON.parse(await readFile(join(home, "deepseek-picker-models.json"), "utf8"));
     assert.deepEqual(catalog.models.filter((model) => model.slug.startsWith("glm-")).map((model) => model.slug), ["glm-5.3", "glm-5.3-flash"]);
+    assert.deepEqual(catalog.models.find((model) => model.slug === "glm-5.3-flash").input_modalities, ["text", "image"]);
+    assert.deepEqual(catalog.models.find((model) => model.slug === "glm-5.3").input_modalities, ["text"]);
     assert.ok(catalog.models.some((model) => model.slug === "deepseek-flash"));
 
     run(home, "uninstall-zai");

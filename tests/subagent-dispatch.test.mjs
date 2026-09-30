@@ -5,18 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeSubagentSpec, normalizeSpec } from "../scripts/subagent-dispatch.mjs";
 
-test("default route is GLM Flash, DeepSeek Flash, then Terra High", () => {
+test("default route is GLM Flash, DeepSeek Flash, then GPT-6 Luna High", () => {
   const spec = normalizeSpec({ version: 1, task: "bounded work" });
   assert.deepEqual(spec.candidates, [
     { provider: "zai", model: "glm-5.3-flash", effort: "high" },
     { provider: "deepseek", model: "deepseek-flash", effort: "high" },
-    { provider: "openai", model: "gpt-5.6-terra", effort: "high" },
+    { provider: "openai", model: "gpt-6-luna", effort: "high" },
   ]);
 });
 
 test("falls through only when thread creation fails and returns the verified route", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "subagent-dispatch-"));
   const calls = [];
+  const audits = [];
   const fake = {
     request: async (method, params) => {
       calls.push({ method, params });
@@ -31,11 +32,19 @@ test("falls through only when thread creation fails and returns the verified rou
     close: () => {},
   };
   try {
-    const result = await executeSubagentSpec({ version: 1, task: "bounded work", cwd }, { makeClient: () => fake });
+    const result = await executeSubagentSpec(
+      { version: 1, task: "bounded work", cwd },
+      { makeClient: () => fake, writeAudit: async (record) => { audits.push(record); return "audit.json"; } },
+    );
     assert.equal(result.provider, "deepseek");
     assert.equal(result.model, "deepseek-flash");
     assert.equal(result.startFailures.length, 1);
     assert.equal(result.reply, "done");
+    assert.equal(result.auditPath, "audit.json");
+    assert.equal(audits[0].provider, "deepseek");
+    assert.equal(audits[0].model, "deepseek-flash");
+    assert.equal(audits[0].taskChars, "bounded work".length);
+    assert.equal("task" in audits[0], false);
     assert.equal(calls.filter((call) => call.method === "turn/start").length, 1);
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -45,6 +54,7 @@ test("falls through only when thread creation fails and returns the verified rou
 test("does not replay a failed turn on the next provider", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "subagent-dispatch-"));
   let starts = 0;
+  const audits = [];
   const fake = {
     request: async (method, params) => {
       if (method === "initialize") return {};
@@ -57,9 +67,33 @@ test("does not replay a failed turn on the next provider", async () => {
     close: () => {},
   };
   try {
-    await assert.rejects(() => executeSubagentSpec({ version: 1, task: "bounded work", cwd }, { makeClient: () => fake }), /tool failed after write/);
+    await assert.rejects(
+      () => executeSubagentSpec(
+        { version: 1, task: "bounded work", cwd },
+        { makeClient: () => fake, writeAudit: async (record) => { audits.push(record); return "audit.json"; } },
+      ),
+      /tool failed after write/,
+    );
     assert.equal(starts, 1);
+    assert.equal(audits[0].status, "failed_after_turn_start");
+    assert.equal(audits[0].provider, "zai");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
+});
+
+test('ambiguous thread creation acknowledgement never falls through to another provider', async () => {
+  let starts = 0;
+  const cwd = await mkdtemp(join(tmpdir(), 'worker-unknown-'));
+  const fake = {
+    request: async method => {
+      if (method === 'initialize') return {};
+      if (method === 'thread/start') { starts++; const error = Error('outcome unknown'); error.outcomeUnknown = true; throw error; }
+      throw Error('unexpected call');
+    }, notify() {}, close() {},
+  };
+  try {
+    await assert.rejects(executeSubagentSpec({ version: 1, task: 'bounded work', cwd }, { makeClient: () => fake, writeAudit: async () => 'audit.json' }), /outcome unknown/);
+    assert.equal(starts, 1);
+  } finally { await rm(cwd, { recursive: true, force: true }); }
 });
