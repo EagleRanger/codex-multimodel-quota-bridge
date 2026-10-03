@@ -221,26 +221,26 @@ test("provider router reads only the source project's fixed Loop state path", as
 });
 
 test("provider router resolves a named execution task to its exact project Loop root", async () => {
-  const genericCwd = "C:\\Users\\Example\\Documents\\Projects";
-  const projectRoot = "C:\\Users\\Example\\Documents\\Projects\\Drawing";
+  const genericCwd = "C:\\Users\\Example\\Documents\\Automation";
+  const projectRoot = "C:\\Users\\Example\\Documents\\Automation\\example_project";
   const { loopReads, event, handler } = installRouter(
     {},
     null,
-    [{ cwd: genericCwd, titleIncludes: "Drawing workflow", projectRoot }],
+    [{ cwd: genericCwd, titleIncludes: "CAD开发与调试", projectRoot }],
   );
   await handler(event, {
     request: {
       id: "loop-read-cad",
       method: "codex/project-loop/read",
-      params: { cwd: genericCwd, threadTitle: "【执行】Drawing workflow", maxChars: 8_000 },
+      params: { cwd: genericCwd, threadTitle: "【执行】CAD开发与调试", maxChars: 8_000 },
     },
   });
   assert.deepEqual(loopReads, [path.join(projectRoot, ".project-reasoning", "STATE.md")]);
 });
 
 test("provider router can map a historical workspace root to its canonical project Loop without a title rule", async () => {
-  const historicalRoot = "C:\\Users\\Example\\Documents\\OldWorkspace";
-  const canonicalRoot = "C:\\Users\\Example\\Documents\\CurrentWorkspace";
+  const historicalRoot = "C:\\Users\\Example\\Documents\\HistoricalFramework";
+  const canonicalRoot = "C:\\Users\\Example\\Documents\\Framework";
   const { loopReads, event, handler } = installRouter(
     {},
     null,

@@ -9,7 +9,7 @@ $health = "http://127.0.0.1:$Port/health"
 $server = Join-Path $PSScriptRoot 'quota-dashboard.mjs'
 
 function Test-Dashboard {
-    try { $result = Invoke-RestMethod -Uri $health -TimeoutSec 2; return $result.ok -eq $true -and $result.service -eq 'codex-quota-dashboard' -and $null -ne $result.catalogRefresh }
+    try { $result = Invoke-RestMethod -Uri $health -TimeoutSec 2; return $result.ok -eq $true -and $result.service -eq 'codex-quota-dashboard' -and $result.runtimeBundleVersion -eq 1 -and $null -ne $result.catalogRefresh }
     catch { return $false }
 }
 

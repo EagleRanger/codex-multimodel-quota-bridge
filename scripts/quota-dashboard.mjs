@@ -160,7 +160,7 @@ export async function startQuotaServer({ port = 18781, host = "127.0.0.1" } = {}
       response.end(html); return;
     }
     if (request.method === "GET" && url.pathname === "/api/quotas") { sendJson(response, 200, await collectQuotaSnapshot()); return; }
-    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard", catalogRefresh: catalogRefresh.status }); return; }
+    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard", runtimeBundleVersion: 1, catalogRefresh: catalogRefresh.status }); return; }
     sendJson(response, 404, { ok: false, error: "Not found" });
   });
   try { await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, resolve); }); }

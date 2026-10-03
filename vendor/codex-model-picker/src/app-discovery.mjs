@@ -215,10 +215,12 @@ export async function findCodexApp({
   const seen = new Set();
   const groups = [
     ["configured", () => expandAppPathCandidates(configuredPath)],
-    ["saved-state", () => expandAppPathCandidates(savedPath)],
     ["running-process", readRunningAppPaths],
     ["appx-package", readAppxPackagePaths],
     ["app-registration", readRegisteredAppPaths],
+    // A saved path can point at the previous WindowsApps package after an
+    // in-place update. Prefer the currently registered package on cold start.
+    ["saved-state", () => expandAppPathCandidates(savedPath)],
     ["standard-path", standardAppPaths],
   ];
 

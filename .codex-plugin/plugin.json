@@ -1,6 +1,6 @@
 {
   "name": "codex-multimodel-quota-bridge",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Windows Codex Desktop extension for OpenAI, DeepSeek, and GLM routing, recoverable cross-provider handoff, and an inline three-provider quota widget.",
   "author": {
     "name": "EagleRanger"

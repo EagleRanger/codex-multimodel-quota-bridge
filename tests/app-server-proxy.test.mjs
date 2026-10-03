@@ -74,3 +74,29 @@ test("provider sync validates identity and router status is read-only", () => {
   assert.equal(status.reply.result.status, "active");
   assert.equal(status.reply.result.counts.starts, 0);
 });
+
+test("scheduled turn model override cannot send GPT through the GLM slot", () => {
+  const subject = router();
+  subject.route({ id: 1, method: "codex/provider-families/sync", params: { version: 1, providerByThreadId: { source: "zai" } } });
+  const result = subject.route({ id: 2, method: "turn/start", params: {
+    threadId: "source", model: "gpt-6-sol", effort: "xhigh", input: [{ type: "text", text: "run once" }],
+  } });
+  assert.equal(result.forward, undefined);
+  assert.equal(result.reply.error.code, -32602);
+  assert.equal(result.notifications.length, 1);
+  assert.equal(result.notifications[0].method, "codex/provider-switch-request");
+  assert.equal(result.notifications[0].params.provider, "openai");
+  assert.equal(result.notifications[0].params.settings.reasoningEffort, "xhigh");
+});
+
+test("same provider turns pass; collaboration model overrides cannot bypass provider identity", () => {
+  const subject = router();
+  subject.route({ id: 1, method: "codex/provider-families/sync", params: { version: 1, providerByThreadId: { source: "zai" } } });
+  for (const method of ["turn/start", "turn/steer", "thread/queue/add"]) {
+    const good = subject.route({ id: 2, method, params: { threadId: "source", model: "glm-5.3-flash" } });
+    assert.equal(good.forward.method, method);
+    const bad = subject.route({ id: 3, method, params: { threadId: "source", collaborationMode: { settings: { model: "gpt-6-luna" } } } });
+    assert.equal(bad.forward, undefined);
+    assert.ok(bad.reply.error);
+  }
+});

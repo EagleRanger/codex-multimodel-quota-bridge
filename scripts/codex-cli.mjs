@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
 
 function existingFile(path) {
   if (!path) return null;
@@ -30,9 +30,33 @@ function installedCodexCandidates(env) {
   return candidates;
 }
 
+function registeredCodexCopy(env) {
+  if (!env.LOCALAPPDATA) return null;
+  const root = resolve(env.LOCALAPPDATA, "CodexModelPicker", "official-cli");
+  try {
+    const state = JSON.parse(readFileSync(join(root, "state.json"), "utf8"));
+    const candidate = resolve(String(state.path ?? ""));
+    if (!candidate.toLowerCase().startsWith(root.toLowerCase() + sep) || state.bundleVersion !== 1) return null;
+    const folder = dirname(candidate);
+    const manifest = JSON.parse(readFileSync(join(folder, "runtime-manifest.json"), "utf8"));
+    const required = ["codex.exe", "codex-code-mode-host.exe", "codex-command-runner.exe", "codex-windows-sandbox-setup.exe"];
+    if (manifest.bundleVersion !== 1 || manifest.bundleId !== state.bundleId || !Array.isArray(manifest.files) ||
+        required.some(name => !manifest.files.some(file => file.name === name))) return null;
+    for (const file of manifest.files) {
+      if (!/^codex(?:-[a-z0-9-]+)?\.exe$/i.test(file.name) || !(file.size > 0) ||
+          !existingFile(join(folder, file.name)) || statSync(join(folder, file.name)).size !== file.size) return null;
+    }
+    return existingFile(candidate);
+  } catch {
+    return null;
+  }
+}
+
 export function resolveCodexCli({ explicit, env = process.env, platform = process.platform, preferInstalled = false } = {}) {
   const candidates = [explicit, env.CODEX_CLI_PATH];
-  if (platform === "win32" && preferInstalled) candidates.push(...installedCodexCandidates(env));
+  if (platform === "win32" && preferInstalled) {
+    candidates.push(registeredCodexCopy(env), ...installedCodexCandidates(env));
+  }
   const executable = platform === "win32" ? "codex.exe" : "codex";
   for (const pathEntry of String(env.PATH ?? "").split(delimiter).filter(Boolean)) {
     candidates.push(join(pathEntry, executable));
@@ -57,7 +81,7 @@ export function resolveCodexCli({ explicit, env = process.env, platform = proces
     } catch {
       // A desktop shortcut often starts with a minimal PATH.
     }
-    candidates.push(...installedCodexCandidates(env));
+    candidates.push(registeredCodexCopy(env), ...installedCodexCandidates(env));
   }
 
   for (const candidate of candidates) {

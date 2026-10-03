@@ -18,7 +18,7 @@ description: 在 Windows Codex Desktop 左侧栏底部配置 OpenAI、GLM、Deep
 ## 配置与验证
 
 1. 完全退出 Codex，检查 Node.js 22+ 和本机回环端口可用。
-2. 用 `scripts/start-quota-dashboard.ps1 -NoOpen` 启动本机数据源，再通过“Codex 多模型”入口启动 Codex。该入口安装/核对版本化代理；仅有额度服务进程不证明当前 Codex 已加载代理。
+2. 用 `scripts/start-quota-dashboard.ps1 -NoOpen` 启动本机数据源，再通过“Codex 多模型”入口启动 Codex。启动器核对数据源的 `runtimeBundleVersion`，该入口安装/核对版本化代理与完整官方运行组件；仅有额度服务进程不证明当前 Codex 已加载代理。保留原凭据与已有服务边界，按端口、PID、脚本路径核对后才处理本插件的旧服务。
 3. 确认额度栏位于个人资料栏上方，未随项目/对话列表滚动；确认紧凑摘要、点击展开和刷新均有实际读回。
 4. 在空闲且无输入草稿时刷新页面，检查额度栏仍挂载且没有重复入口；某个供应商凭据缺失、接口失配或网络异常时，保留其它来源并只将该项显示为不可读取，不估算或静默改写配置。
 

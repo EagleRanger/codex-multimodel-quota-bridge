@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { resolveCodexCli } from "./codex-cli.mjs";
+import { syncRegisteredCodexCli } from "./registered-codex-cli.mjs";
 
 export function validateOfficialCatalog(value) {
   const models = value?.models;
@@ -29,9 +30,12 @@ export async function readOfficialCache(home) {
 }
 export async function fetchOfficialCatalog(home, { fetchImpl = fetch, clientVersion } = {}) {
   if (!clientVersion) {
+    // The desktop update can be registered before its new CLI is copied into
+    // OpenAI/Codex/bin. Use the registered package for both catalog and proxy.
+    const runtime = await syncRegisteredCodexCli();
     let versionOutput;
     try {
-      versionOutput = execFileSync(resolveCodexCli(), ["--version"], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+      versionOutput = execFileSync(runtime?.path ?? resolveCodexCli({ preferInstalled: true }), ["--version"], { encoding: "utf8", windowsHide: true, timeout: 5000 });
     } catch {
       // A packaged WindowsApps executable can be inaccessible until Core setup.
       // Use the official copied CLI for metadata only; do not alter sandbox policy.

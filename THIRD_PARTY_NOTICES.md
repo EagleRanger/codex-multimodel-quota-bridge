@@ -15,4 +15,4 @@ Licensed under the MIT License. The copied source and its complete license are r
 
 ## Runtime packaging
 
-This repository and its v2.0.0 release ZIP do not bundle Node.js, Codex Desktop, provider credentials, or account data. Install Node.js 22+ separately before using the launcher.
+This repository and its v2.1.0 release ZIP do not bundle Node.js, Codex Desktop, provider credentials, or account data. Install Node.js 22+ separately before using the launcher. Runtime components are copied only from the user's registered official Codex installation and verified locally; they are not distributed in this ZIP.

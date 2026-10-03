@@ -1,4 +1,4 @@
-export const APP_SERVER_PROXY_VERSION = 2;
+export const APP_SERVER_PROXY_VERSION = 3;
 
 const MODEL_SELECTION_KEYS = new Set([
   "model", "reasoningEffort", "modelReasoningEffort", "effort", "thinking",
@@ -127,6 +127,22 @@ export function createAppServerRouter({
       }
     }
     if (["turn/start", "turn/steer", "thread/queue/add"].includes(method) && params?.threadId) {
+      // Schedulers and full composer snapshots can supply a model directly on
+      // turn/start, bypassing thread/settings/update. Never send GPT to a GLM
+      // slot (or vice versa), and never replay user work after an uncertain call.
+      const sourceProvider = familyProviderByThreadId.get(params.threadId) ?? providerByThreadId.get(params.threadId);
+      const model = params.model ?? params.collaborationMode?.settings?.model ?? selectedModelByThreadId.get(params.threadId);
+      if (sourceProvider && model && providerForModel(model) !== sourceProvider) {
+        counts.switches++;
+        notifications.push({ method: "codex/provider-switch-request", params: {
+          sourceThreadId: params.threadId, model, provider: providerForModel(model),
+          settings: { threadId: params.threadId, model, ...(params.effort ? { reasoningEffort: params.effort } : {}) },
+          routerVersion: APP_SERVER_PROXY_VERSION, requestedAt: new Date().toISOString(),
+        } });
+        return { reply: { id, error: { code: -32602,
+          message: "模型与当前任务供应商不一致，已请求切换到配对任务。本条指令尚未执行；切换完成后请在目标任务重新发送。"
+        } }, notifications };
+      }
       const recovery = params.__codexCapacityRecovery === true;
       delete params.__codexCapacityRecovery;
       notifications.push({ method: "codex/capacity-turn-request", params: {

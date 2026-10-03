@@ -11,6 +11,7 @@ const MAX_TASK_CHARS = 32_000;
 const DEFAULT_CANDIDATES = Object.freeze([
   { provider: "zai", model: "glm-5.3-flash", effort: "high" },
   { provider: "deepseek", model: "deepseek-flash", effort: "high" },
+  { provider: "openai", model: "gpt-6.1-sol", effort: "high" },
   { provider: "openai", model: "gpt-6-luna", effort: "high" },
 ]);
 
@@ -38,7 +39,7 @@ export function normalizeSpec(value) {
   assert(task, "执行规格缺少 task");
   assert(task.length <= MAX_TASK_CHARS, `task 超过 ${MAX_TASK_CHARS} 字符，请改用文件指针缩小交接`);
   const candidates = value.candidates ?? DEFAULT_CANDIDATES;
-  assert(Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 3, "candidates 必须包含 1 至 3 个候选模型");
+  assert(Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 4, "candidates 必须包含 1 至 4 个候选模型");
   const normalizedCandidates = candidates.map((candidate) => {
     const provider = String(candidate?.provider ?? "");
     const model = String(candidate?.model ?? "");
