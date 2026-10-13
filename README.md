@@ -2,6 +2,10 @@
 
 在 Codex 桌面端统一选择 OpenAI、DeepSeek、GLM 模型，跨供应商衔接对话，并在原生风格侧栏查看额度；面向 Windows 的实验性本地扩展。
 
+<!-- project-support:start -->
+> 如果本项目对你或你的 AI 开发有帮助，下载使用或借鉴后，欢迎点个 [Star](https://github.com/EagleRanger/codex-multimodel-quota-bridge) 支持，也让更多有同类需求的人找到它。
+<!-- project-support:end -->
+
 **Codex Desktop / Windows · OpenAI + DeepSeek + GLM · model switching · cross-provider conversation handoff · quota sidebar widget**
 
 这是面向 Windows Codex Desktop 的实验性本地扩展，包含两个可独立调用的 Skill：
