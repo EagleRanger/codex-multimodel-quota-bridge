@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet('Get', 'StoreFromStdin', 'Status')]
     [string]$Mode = 'Get'
 )

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCatalogAutoRefresh } from "./catalog-auto-refresh.mjs";
 import { promisify } from "node:util";
+import { createResetMonitor } from "./tibo-reset-monitor.mjs";
 
 const execFileAsync = promisify(execFile);
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -63,7 +64,7 @@ export function parseOpenAIRateLimitEvent(line) {
   let event;
   try { event = JSON.parse(line); } catch { return null; }
   const limits = event?.payload?.rate_limits;
-  const primary = limits?.primary;
+  const primary = [limits?.primary, limits?.secondary].find(w => Number(w?.window_minutes) === 10080);
   if (!primary || Number(primary.window_minutes) !== 10080) return null;
   const usedPercent = clamp(asFiniteNumber(primary.used_percent, "OpenAI used_percent"), 0, 100);
   return { usedPercent, remainingPercent: 100 - usedPercent, resetsAt: asFiniteNumber(primary.resets_at, "OpenAI resets_at") * 1000, observedAt: event.timestamp ?? null, plan: limits.plan_type ?? null, limitId: limits.limit_id ?? null };
@@ -138,12 +139,17 @@ async function collectProvider(source, operation) {
 
 export async function collectQuotaSnapshot() {
   const [openai, glm, deepseek] = await Promise.all([
-    collectProvider("Codex 本机额度回执", readOpenAIWeeklyLimit),
+    collectProvider("Codex 本机额度回执", readOpenAIWeeklyLimit).then(p => p.ok ? { ...p, stale:true, observedAt:p.data.observedAt } : p),
     collectProvider("Z.ai 额度接口（非公开文档）", async () => parseZaiQuota(await fetchJson("https://api.z.ai/api/monitor/usage/quota/limit", await readProtectedToken("codex-zhipu-token.ps1")))),
     collectProvider("DeepSeek 官方余额接口", async () => parseDeepSeekBalance(await fetchJson("https://api.deepseek.com/user/balance", await readProtectedToken("codex-deepseek-token.ps1")))),
   ]);
   return { generatedAt: new Date().toISOString(), openai, glm, deepseek };
 }
+
+export { classifyResetSignal, parseVerifiedTiboPost, fetchVerifiedTiboThread, classifyTiboPost,
+  resetEventRoot, buildTiboSignals, createTiboReader, fetchTiboProfile, parseXProfileIds } from "./tibo-reset-monitor.mjs";
+const resetMonitor = createResetMonitor();
+export const collectTiboSignals = options => resetMonitor.read(options);
 
 function sendJson(response, status, payload) {
   response.writeHead(status, jsonHeaders);
@@ -154,14 +160,23 @@ export async function startQuotaServer({ port = 18781, host = "127.0.0.1" } = {}
   const html = await readFile(dashboardPath);
   const catalogRefresh = startCatalogAutoRefresh();
   const server = createServer(async (request, response) => {
+    try {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? `${host}:${port}`}`);
     if (request.method === "GET" && url.pathname === "/") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff" });
       response.end(html); return;
     }
     if (request.method === "GET" && url.pathname === "/api/quotas") { sendJson(response, 200, await collectQuotaSnapshot()); return; }
-    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard", runtimeBundleVersion: 1, catalogRefresh: catalogRefresh.status }); return; }
+    if (request.method === "GET" && url.pathname === "/api/tibo-reset-signals") {
+      sendJson(response, 200, await collectTiboSignals({ force: url.searchParams.get("force") === "1" }));
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/health") { sendJson(response, 200, { ok: true, service: "codex-quota-dashboard", runtimeBundleVersion: 13, catalogRefresh: catalogRefresh.status }); return; }
     sendJson(response, 404, { ok: false, error: "Not found" });
+    } catch {
+      if (!response.headersSent) sendJson(response, 503, { ok: false, error: "Local quota request failed; retry later" });
+      else response.end();
+    }
   });
   try { await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, resolve); }); }
   catch (error) { catalogRefresh.stop(); throw error; }

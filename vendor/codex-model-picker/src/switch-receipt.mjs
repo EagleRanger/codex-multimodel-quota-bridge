@@ -16,7 +16,10 @@ export function createSwitchReceipts({ registry, save, now = () => Date.now() })
   const begin = (familyId, intent) => {
     const family = registry.families[familyId];
     const previous = family.switchReceipt;
+    if (['pending', 'unknown'].includes(previous?.archive?.status) && (previous.fingerprint !== intent.fingerprint || previous.sourceThreadId !== intent.sourceThreadId || previous.provider !== intent.provider)) throw new Error('Interrupted archival must be reconciled before a different switch.');
     if (unresolved(previous)) throw new Error('Previous switch result is unknown; reconcile its native receipt before retrying.');
+    if (['pending', 'unknown'].includes(previous?.initialization?.status) && (previous.fingerprint !== intent.fingerprint || previous.sourceThreadId !== intent.sourceThreadId || previous.provider !== intent.provider)) throw new Error('Interrupted initialization must be reconciled before a different switch.');
+    if (['pending', 'unknown'].includes(previous?.contextRepair?.status) && (previous.fingerprint !== intent.fingerprint || previous.sourceThreadId !== intent.sourceThreadId || previous.provider !== intent.provider || previous.model !== intent.model)) throw new Error('Interrupted context repair must be reconciled before a different switch.');
     if (['pending', 'unknown'].includes(previous?.automation?.status) && (previous.fingerprint !== intent.fingerprint || previous.sourceThreadId !== intent.sourceThreadId || previous.provider !== intent.provider)) throw new Error('Interrupted scheduled handoff must be reconciled before a different switch.');
     if (previous && previous.fingerprint === intent.fingerprint && previous.sourceThreadId === intent.sourceThreadId && previous.provider === intent.provider) {
       Object.assign(previous, { model: intent.model, phase: 'preparing', updatedAt: now() });
@@ -66,6 +69,10 @@ export function createSwitchReceipts({ registry, save, now = () => Date.now() })
     if (!params?.threadId || !turn?.id) return false;
     const family = registry.families[registry.threadToFamily[params.threadId]];
     const receipt = family?.switchReceipt;
+    if (receipt?.targetThreadId === params.threadId && receipt.initialization?.turnId === turn.id && method === 'turn/completed') {
+      patch(receipt, { initialization: { turnId: turn.id, status: turn.status === 'completed' ? 'completed' : 'failed' } });
+      return true;
+    }
     if (!receipt || receipt.phase !== 'committed' || receipt.targetThreadId !== params.threadId || !receipt.handoffConfirmed) return false;
     if (method === 'turn/started') { patch(receipt, { pendingTurnId: turn.id }); return true; }
     if (method !== 'turn/completed' || receipt.pendingTurnId !== turn.id) return false;

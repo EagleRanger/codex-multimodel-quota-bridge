@@ -46,6 +46,9 @@ export function createCapacityRecovery({ request, switchTask, candidates, select
     const error = p.error || p.turn?.error;
     if (!threadId || !turnId || !capacity(error)) return;
     const key = threadId + ':' + turnId;
+    // Background heartbeats are owned by the native scheduler and their
+    // bound project. Never interrupt, switch or replay them from the GUI.
+    if (turns.get(key)?.heartbeat) return;
     if (ledger[key] || busy.has(threadId)) return;
     // Claim before any await. A reload must not replay an uncertain request.
     ledger[key] = { status: 'claimed', threadId, turnId }; save();
@@ -120,7 +123,8 @@ export function createCapacityRecovery({ request, switchTask, candidates, select
       diagnostics.capturedRequests++;
       latestRequest.set(data.params.threadId, data.requestId);
       if (JSON.stringify(data.params).length <= 65_536) {
-        pending.set(data.requestId, { params: data.params, requestId: data.requestId, model: data.model, recovery: data.recovery === true });
+        const heartbeat = data.heartbeat === true || data.params.responsesapiClientMetadata?.source === 'automation_heartbeat' || /^automation_heartbeat_(scheduled|run_now)$/.test(data.params.turnTrigger || '');
+        pending.set(data.requestId, { params: data.params, requestId: data.requestId, model: data.model, recovery: data.recovery === true, heartbeat });
         if (pending.size > 64) pending.delete(pending.keys().next().value);
       }
     }
@@ -133,7 +137,7 @@ export function createCapacityRecovery({ request, switchTask, candidates, select
           turns.set(snapshot.params.threadId + ':' + message.result.turn.id, snapshot);
           if (turns.size > 128) turns.delete(turns.keys().next().value);
         }
-        if (message.error && capacity(message.error)) notify('模型容量不足，请选择其它模型；请求未取得轮次 ID，未自动重放。', true);
+        if (message.error && capacity(message.error) && !snapshot.heartbeat) notify('模型容量不足，请选择其它模型；请求未取得轮次 ID，未自动重放。', true);
       }
     }
     if (data?.type === 'mcp-notification' && (data.method === 'error' || data.method === 'turn/completed')) return handle(data.params || {});

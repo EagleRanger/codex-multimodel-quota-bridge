@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { buildInjectionSource, HOOK_VERSION } from "../vendor/codex-model-picker/src/injection-source.mjs";
+import { buildInjectionSource, HOOK_VERSION, mergeQuotaSnapshots, isValidQuotaProviderData } from "../vendor/codex-model-picker/src/injection-source.mjs";
 import { buildMainInjectionSource, PROVIDER_ROUTER_VERSION } from "../vendor/codex-model-picker/src/main-injection-source.mjs";
+import { classifyResetSignal } from "../scripts/quota-dashboard.mjs";
+
+test("provider fallback preserves observation time and exposes stale state until a real recovery", () => {
+  const previous = { glm: { ok: true, observedAt: "2026-10-13T01:00:00Z", data: { fiveHour: { remainingPercent: 80, resetsAt: null }, weekly: { remainingPercent: 40, resetsAt: null } } } };
+  const failed = mergeQuotaSnapshots(previous, { generatedAt: "2026-10-13T02:00:00Z", glm: { ok: false }, deepseek: { ok: true, data: { total: 50 } } });
+  assert.equal(failed.glm.stale, true);
+  assert.equal(failed.glm.observedAt, previous.glm.observedAt);
+  assert.deepEqual(failed.staleProviders, ["glm"]);
+  assert.deepEqual(failed.unavailableProviders, ["openai"]);
+  assert.equal(failed.delayed, true);
+  const recovered = mergeQuotaSnapshots(failed, { glm: { ...previous.glm, observedAt: "2026-10-13T03:00:00Z" } });
+  assert.equal(recovered.glm.stale, false);
+  assert.equal(recovered.glm.observedAt, "2026-10-13T03:00:00Z");
+  assert.ok(!recovered.staleProviders.includes("glm"));
+  assert.equal(isValidQuotaProviderData("deepseek", { total: null }), false);
+  assert.equal(isValidQuotaProviderData("glm", previous.glm.data), true);
+});
 
 test("in-app quota widget occupies an independent sidebar footer category and reads through the main-process bridge", () => {
   const source = buildInjectionSource();
-  assert.equal(HOOK_VERSION, 84);
+  assert.equal(HOOK_VERSION, 127);
   assert.match(source, /const quotaWidgetHostId = "codex-quota-widget-host-v" \+ hookVersion;/);
   assert.match(source, /const legacyQuotaWidgetHostId = "codex-quota-widget-host";/);
   assert.match(source, /for \(const hostId of \[quotaWidgetHostId, legacyQuotaWidgetHostId\]\)/);
@@ -25,7 +42,9 @@ test("in-app quota widget occupies an independent sidebar footer category and re
   assert.match(source, /footer-rail/);
   assert.match(source, /footerHeight: 0, mode: "rail"/);
   assert.match(source, /railRect\.right - 2/);
-  assert.match(source, /sidebar-footer-v9/);
+  assert.match(source, /Number\(b\.position !== "static"\) - Number\(a\.position !== "static"\)/);
+  assert.match(source, /navigation\.style\.removeProperty\("--sidebar-footer-height"\)/);
+  assert.match(source, /sidebar-footer-v14/);
   assert.match(source, /mount\.navigation\.appendChild\(host\)/);
   assert.match(source, /--sidebar-footer-height/);
   assert.match(source, /--color-token-side-bar-background/);
@@ -61,6 +80,25 @@ test("in-app quota widget occupies an independent sidebar footer category and re
   assert.match(source, /aria-label="DeepSeek"/);
   assert.match(source, /attachShadow/);
   assert.match(source, /sendRequest\("codex\/quota\/read"/);
+  assert.match(source, /sendRequest\("codex\/tibo\/read"/);
+  assert.match(source, /readTiboSignalPayload/);
+  assert.doesNotMatch(source, /quotaLastGoodSnapshot\?\.tibo|snapshot\?\.tibo/);
+  assert.match(source, /createResetRefreshController/);
+  assert.match(source, /reset-refresh-result/);
+  assert.match(source, /refreshTiboSignal\(\)/);
+  assert.match(source, /refreshTiboSignal\(true\)/);
+  assert.match(source, /tibo-refresh/);
+  assert.match(source, /sendRequest\("codex\/tibo\/read", manual \? \{ force: "1" \} : \{\}/);
+  assert.match(source, /tibo-signal/);
+  assert.match(source, /font-size:13px;font-weight:430;color:#1a1c1f;font-variant-numeric:tabular-nums/);
+  assert.match(source, /\.tibo-link\{color:#6b7cff;font-size:13px;font-weight:430/);
+  assert.match(source, /\.tibo-signal\{color:#eef1f5;border-color:rgba\(255,255,255,\.09\)\}/);
+  assert.match(source, /tibo-text/);
+  assert.match(source, /tibo-link/);
+  assert.match(source, /Tibo 已确认重置完成/);
+  assert.match(source, /本次未检出重置信号/);
+  assert.match(source, /重置消息暂不可用/);
+  assert.match(source, /刷新失败 · 已保留上次记录/);
   assert.match(source, /120_000/);
   assert.match(source, /document\.addEventListener\("pointerdown"/);
   assert.match(source, /eventPath\.includes\(host\)/);
@@ -81,7 +119,7 @@ test("in-app quota widget occupies an independent sidebar footer category and re
   assert.match(source, /__CODEX_QUOTA_LAST_SUCCESS__\?\.schemaVersion === quotaSnapshotSchemaVersion/);
   assert.match(source, /quotaSnapshotSchemaVersion = 3/);
   assert.match(source, /sanitizeQuotaSnapshot\(previousQuotaSnapshot\)/);
-  assert.match(source, /schemaVersion: quotaSnapshotSchemaVersion/);
+  assert.match(source, /schemaVersion: 3/);
   assert.match(source, /quotaProviderIds\.some\(\(id\) => clean\[id\]\?\.ok === true\)/);
   assert.match(source, /number\(data\.fiveHour\.remainingPercent\)/);
   assert.match(source, /id === "deepseek" && number\(data\.total\)/);
@@ -95,6 +133,22 @@ test("in-app quota widget occupies an independent sidebar footer category and re
   assert.match(source, /Codex disables the send arrow/);
   assert.match(source, /__CODEX_PROVIDER_SWITCH_LISTENER__/);
   assert.match(source, /verifyTargetHistoryReadable/);
+});
+
+test("Tibo reset signal classification distinguishes confirmed, credit, and negated posts", () => {
+  assert.equal(classifyResetSignal("We are resetting Codex usage limits today."), "reset_scheduled");
+  assert.equal(classifyResetSignal("Reset credits are now available for affected users."), "credit_granted");
+  assert.equal(classifyResetSignal("No plans to reset Codex usage limits today."), null);
+  assert.equal(classifyResetSignal("Codex reached a new milestone today."), null);
+});
+
+test("quota snapshot and reset checks have separate owners and no mirror or quota fallback", async () => {
+  const dashboardSource=await readFile(new URL("../scripts/quota-dashboard.mjs",import.meta.url),"utf8");
+  const monitorSource=await readFile(new URL("../scripts/tibo-reset-monitor.mjs",import.meta.url),"utf8");
+  assert.ok(dashboardSource.includes("const [openai, glm, deepseek] = await Promise.all"));
+  assert.ok(!dashboardSource.includes("collectTiboSignals(),"));
+  assert.doesNotMatch(monitorSource,/nitter|codex-resets|codexreset-news/);
+  assert.ok(monitorSource.includes("https://x.com/thsottiaux"));
 });
 
 test("main-process bridge owns the only loopback fetch used by the renderer widget", () => {

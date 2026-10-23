@@ -32,7 +32,7 @@ try {
     expression: `window.postMessage(${JSON.stringify(request)}, "*")`,
     awaitPromise: true,
   });
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + 330_000;
   let value = null;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -41,7 +41,7 @@ try {
       returnByValue: true,
     });
     value = result.result?.value ?? null;
-    if (value?.lastRequestId === request.requestId && ["completed", "completed_cleanup_pending", "failed", "same_provider"].includes(value?.status)) break;
+    if (value?.lastRequestId === request.requestId && ["completed", "completed_cleanup_pending", "failed", "same_provider", "presentation_pending", "blocked_before_mutation", "cancelled", "expired"].includes(value?.status)) break;
   }
   if (value?.lastRequestId !== request.requestId || !["completed", "same_provider"].includes(value?.status)) process.exitCode = 1;
   console.log(JSON.stringify(value));

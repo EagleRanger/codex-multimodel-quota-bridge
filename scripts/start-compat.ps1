@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $ExpectedCompatVersion = 13
 $serviceAlreadyHealthy = $false
 

@@ -42,6 +42,20 @@ test('capacity before tools interrupts, verifies and replays exactly once with o
   assert.equal(starts[0][1].input[0].text, 'Continue the bounded task');
   assert.equal(f.controller.diagnostics.replayed, 1);
 });
+
+for (const params of [
+  { turnTrigger: 'automation_heartbeat_scheduled' },
+  { turnTrigger: 'automation_heartbeat_run_now' },
+  { responsesapiClientMetadata: { source: 'automation_heartbeat' } },
+]) {
+  test(`native heartbeat capacity failure never interrupts, switches or replays: ${JSON.stringify(params)}`, async () => {
+    const f = fixture({ params });
+    await f.error();
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.controller.diagnostics.replayed, 0);
+    assert.deepEqual(f.ledger(), {});
+  });
+}
 for (const item of ['commandExecution', 'mcpToolCall', 'functionCall', 'functionCallOutput', 'fileChange', 'webSearch', 'agentMessage', 'unknownNewItem']) {
   test(`capacity after ${item} stops without replay or switch`, async () => {
     const f = fixture(); f.turn.items.push({ type: item }); await f.error();

@@ -272,6 +272,7 @@ test("plugin source contains no embedded DeepSeek API key", async () => {
     join(pluginRoot, "vendor", "codex-model-picker", "src", "main-injector.mjs"),
     join(pluginRoot, "README.md"),
     join(pluginRoot, "skills", "codex-multimodel-bridge", "SKILL.md"),
+    join(pluginRoot, "skills", "codex-inline-quota-widget", "SKILL.md"),
   ];
   for (const path of candidates) {
     const text = await readFile(path, "utf8");

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $launchLogDirectory = Join-Path $env:LOCALAPPDATA 'CodexModelPicker'
 [System.IO.Directory]::CreateDirectory($launchLogDirectory) | Out-Null
 $launchLog = Join-Path $launchLogDirectory 'startup-preflight.log'

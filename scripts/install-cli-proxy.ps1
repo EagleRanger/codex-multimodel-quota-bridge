@@ -1,4 +1,4 @@
-﻿param([switch]$Restore)
+param([switch]$Restore)
 
 $ErrorActionPreference = 'Stop'
 $sourceRoot = $PSScriptRoot
@@ -56,7 +56,7 @@ if ($Restore) {
     exit 0
 }
 
-$names = @('codex-cli-proxy.cs', 'codex-cli.mjs', 'app-server-proxy.mjs', 'app-server-proxy-core.mjs')
+$names = @('codex-cli-proxy.cs', 'codex-cli.mjs', 'app-server-proxy.mjs', 'app-server-proxy-core.mjs', 'model-context.mjs', 'native-transport-lifecycle.mjs')
 $hashInput = ($names | ForEach-Object {
     $file = Join-Path $sourceRoot $_
     if (-not (Test-Path -LiteralPath $file)) { throw "缺少代理源文件：$file" }
@@ -127,7 +127,8 @@ if ($previous -ne $exe) {
         $backupRoot = Join-Path $runtimeRoot ('fallback-backup-' + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))
         New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
         $scriptNames = $names | Where-Object { $_ -ne 'codex-cli-proxy.cs' }
-        foreach ($name in $scriptNames) {
+        $existingScriptNames = @($scriptNames | Where-Object { Test-Path -LiteralPath (Join-Path $registeredRoot $_) })
+        foreach ($name in $existingScriptNames) {
             Copy-Item -LiteralPath (Join-Path $registeredRoot $name) -Destination (Join-Path $backupRoot $name)
         }
         try {
@@ -141,8 +142,13 @@ if ($previous -ne $exe) {
             $registeredVersionLine = $registeredVersion | Where-Object { [string]$_ -match '^codex-cli\s+\S+' } | Select-Object -First 1
             if ($LASTEXITCODE -ne 0 -or -not $registeredVersionLine) { throw '已注册代理更新后自检失败。' }
         } catch {
-            foreach ($name in $scriptNames) {
+            foreach ($name in $existingScriptNames) {
                 Copy-Item -LiteralPath (Join-Path $backupRoot $name) -Destination (Join-Path $registeredRoot $name) -Force
+            }
+            foreach ($name in $scriptNames | Where-Object { $_ -notin $existingScriptNames }) {
+                # Only remove the newly added, explicitly listed script file
+                # under the already verified owned runtime directory.
+                Remove-Item -LiteralPath (Join-Path $registeredRoot $name) -Force -ErrorAction SilentlyContinue
             }
             throw
         }

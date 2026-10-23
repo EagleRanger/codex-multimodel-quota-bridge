@@ -1,19 +1,45 @@
-# Codex 多模型桥接与额度小窗口
+# Codex 多模型桥接、额度与重置弹窗
 
-在 Codex 桌面端统一选择 OpenAI、DeepSeek、GLM 模型，跨供应商衔接对话，并在原生风格侧栏查看额度；面向 Windows 的实验性本地扩展。
+在 Codex 桌面端统一选择 OpenAI、DeepSeek、GLM 模型，跨供应商衔接对话，并在原生风格侧栏查看额度、Tibo 重置公告与预告时间；面向 Windows 的实验性本地扩展。
 
 <!-- project-support:start -->
 > 如果本项目对你或你的 AI 开发有帮助，下载使用或借鉴后，欢迎点个 [Star](https://github.com/EagleRanger/codex-multimodel-quota-bridge) 支持，也让更多有同类需求的人找到它。
 <!-- project-support:end -->
 
-**Codex Desktop / Windows · OpenAI + DeepSeek + GLM · model switching · cross-provider conversation handoff · quota sidebar widget**
+**Codex Desktop / Windows · OpenAI + DeepSeek + GLM · quota reset popup · Tibo reset monitor · model switching · cross-provider conversation handoff**
 
-这是面向 Windows Codex Desktop 的实验性本地扩展，包含两个可独立调用的 Skill：
+这是面向 Windows Codex Desktop 的实验性本地扩展，包含两个职责分开的 Skill，共用完整插件运行链，不是两套互不依赖的免安装程序：
 
 - `codex-multimodel-bridge`：在右下角模型菜单选择 OpenAI、DeepSeek、Z.ai GLM，跨供应商复用配对任务并接续工作。
-- `codex-inline-quota-widget`：在左侧栏个人资料上方显示 OpenAI、GLM、DeepSeek 的只读额度摘要，点击查看详情。
+- `codex-inline-quota-widget`：在左侧栏个人资料上方显示三源只读额度及重置信号，点击查看公告、关联回复、北京时间、过期状态和刷新结果。
 
 本项目不是 OpenAI 官方产品，也不提供模型账户或 API 权限。它不修改 WindowsApps 中的 Codex 文件；运行时使用用户级 `CODEX_CLI_PATH` 指向版本化 app-server 代理，并维护界面模型菜单的挂载。Codex 更新后需要重新验证兼容性。
+
+## v2.2.0 更新：重置弹窗与公告理解迭代（2026-10-23）
+
+基于当前 `deepseek-codex-picker 0.1.0+codex.20261023143000` 完整源码快照更新，不是只换说明文件。保留多模型桥接依赖，本次重点是左下角额度栏及展开后的重置详情。
+
+- **发现与核验分开**：直接读取 Tibo 本人公开主页来发现近期原帖，再用 X 原帖数据核对作者、时间及引用/回复；不执行网页脚本，不依赖第三方 RSS 镜像。可读范围有限或来源失败时不假称“全站没有新消息”。
+- **不再只认固定标题和关键词**：区分否定、问题、玩笑、重置卡、未来预告和已完成表述；关联本人后续时间回复。孤立的 Done 不会无条件升级为重置完成。
+- **时间在横条和详情都可见**：支持有证据的相对时间与 `before` 等上限表达；换算为北京时间，保留 PST 与加州夏令时可能被混用的歧义，不把“某时刻前”改成精确到账承诺。
+- **预告过期仍然显示**：到期但无完成证据时显示“预告已过”和原时间，不消失、不自动向后顺延；已有完成公告后以完成状态为主，原预告只作历史依据。
+- **刷新有反馈、失败不清空**：区分检查中、已更新、未检出新增和失败。正常约120秒检查，手动刷新绕过缓存，并发合并；保留旧事件及上次成功时间，不把网络失败当成“没有重置”。
+- **公告不等于个人到账**：直接公告、上下文完成信号、账号实际额度分别展示；不调用付费模型来理解公告，不自动启动任务耗额度，不兑换重置卡。
+- **OpenAI 周额度独立刷新**：优先使用原生 `account/rateLimits/read`，本机日志仅作带观测时间的延迟回退；重置检查不回退成全供应商额度请求。
+
+接收方说明与负例验收见 [重置弹窗对接](skills/codex-inline-quota-widget/references/reset-monitor.md)。需要完整代理、服务和注入器，不支持只复制几个重置文件后宣称已经安装完成。本次发布不重启用户 Codex，也不以离线回归替代接收方实机验收。
+
+### 为什么没有停留在早期参考方案
+
+本项目在早期参考和集成过程中遇到过多处 bug、稳定性问题，以及公告上下文判断不准的问题，所以进行了持续迭代。这里的“理解能力”指公告分类、回复关联和时间语义，不是声称某个项目或模型整体智力差。
+
+明确点名参考关系：
+
+- [xlsophiebrighter-beep/codex-reset-scout](https://github.com/xlsophiebrighter-beep/codex-reset-scout)：参考并改编重置信号分类规则。上游使用多公共源、镜像和本地观测；本项目为原生弹窗场景改为直接原帖核验、回复关联、明确时间/过期状态和刷新反馈。适配场景和实现不同，不能把本项目旧版漏检、预告误判完成等缺陷当作上游所有版本都存在的事实。
+- [Mochall/codex-model-picker](https://github.com/Mochall/codex-model-picker)：模型菜单注入的源码基础。针对本项目当前 Codex 版本继续迭代了启动/IPC 就绪、页面刷新和代理接线；它不是本项目完整的三源额度或重置语义模块。
+- [keaipiao/codex-quota](https://github.com/keaipiao/codex-quota) 与 [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch)：侧栏额度和本地监控的同类参考，不是本项目重置解析器的来源，也不应为我们自己的解析缺陷负责。
+
+可复现的旧版问题和对应改进记录在 [参考关系与迭代边界](REFERENCES.md)；这是本项目使用场景与历史接入经验，不是对以上项目当前全部版本的稳定性排名或全面测试结论。
 
 ## v2.1.0 更新（2026-10-03）
 
@@ -32,11 +58,11 @@
 - **跨供应商接续**：每个任务族为 OpenAI、DeepSeek、Z.ai 保留配对槽位。先读取该项目唯一的 Loop 热状态，再提取最近用户与助手文本；Loop 最多 8,000 字符，交接包合计最多 14,000 字符，不复制工具输出或私有推理。切换回执可在确认丢失后用于对账，结果不明时不自动新建或重放。
 - **定时任务绑定**：来源任务有 heartbeat 时，切换前逐项迁移到目标配对任务并读回；迁移、回滚或绑定状态无法确认时，保留来源任务，不把基础切换完成误写为定时任务接续成功。
 - **容量错误接续**：仅对有完整原生证据的容量不足或服务器过载轮次尝试一次安全接续；已出现工具执行、助手输出、附件或不明结果时停止自动重放。隔离故障注入通过不代表真实容量故障已自然验收。
-- **额度小窗口**：继续显示 OpenAI 的本机 Codex 周额度回执、GLM 5 小时与每周窗口、DeepSeek 官方人民币余额；不可读时显示不可用，不推算额度或发起模型调用。
+- **额度小窗口**：OpenAI 周额度优先原生只读接口、标明观测时间；GLM 5小时/周窗口、DeepSeek 官方人民币余额分别读取；不可读时显示不可用，不推算额度或发起模型调用。
 
 ## 搜索与发现词
 
-`Codex Desktop Windows 多模型`、`Codex DeepSeek GLM 接入`、`Codex 右下角模型切换`、`Codex 跨供应商对话接续`、`Codex 项目 Loop 交接`、`Codex heartbeat 模型切换迁移`、`Codex app-server CODEX_CLI_PATH`、`Codex 自动刷新模型目录`、`Codex quota sidebar widget`、`OpenAI DeepSeek GLM API 额度`。
+`Codex 重置弹窗`、`Codex 额度重置提醒`、`Tibo 重置预告时间`、`Codex reset monitor`、`Codex quota reset popup`、`Codex PST PDT 北京时间`、`Codex Desktop Windows 多模型`、`Codex DeepSeek GLM 接入`、`Codex 右下角模型切换`、`Codex 跨供应商对话接续`、`Codex 项目 Loop 交接`、`Codex heartbeat 模型切换迁移`、`Codex app-server CODEX_CLI_PATH`、`Codex 自动刷新模型目录`、`Codex quota sidebar widget`、`OpenAI DeepSeek GLM API 额度`。
 
 ## 使用与验收
 
@@ -56,13 +82,14 @@
 
 - 包含并修改了 [Mochall/codex-model-picker](https://github.com/Mochall/codex-model-picker) 的 MIT 源码；许可证保留在 `vendor/codex-model-picker/LICENSE`。
 - [Codex Quota](https://github.com/keaipiao/codex-quota) 与 [onllm-dev/onWatch](https://github.com/onllm-dev/onwatch) 是同类产品和边界研究来源；本包未复制其源码。归属说明见 `THIRD_PARTY_NOTICES.md`。
+- 重置信号规则参考并改编 [codex-reset-scout](https://github.com/xlsophiebrighter-beep/codex-reset-scout)；保留其 MIT 许可与版权，见 `vendor/codex-reset-scout/LICENSE`。参考关系与已验证的改进范围见 `REFERENCES.md`。
 - 新增与修改部分按本仓库 `LICENSE` 的 MIT 条款发布。EagleRanger 负责需求、产品取舍、实机验收与发布；OpenAI Codex 协助整理、测试、打包和发布核对。
 
 
 <!-- windows-app-automation-collection:start -->
-## 独立项目与总索引
+## 独立项目与其他工具
 
 本仓库是独立项目，源码、使用说明和发布下载均在本仓库维护。
 
-[查看全部项目索引](https://github.com/EagleRanger/windows-app-automation-skills) · [下载本项目](https://github.com/EagleRanger/codex-multimodel-quota-bridge/releases/latest)。索引不代替本项目，也不是安装依赖。
+[办公自动化项目索引（不含本扩展）](https://github.com/EagleRanger/windows-app-automation-skills) · [下载本项目](https://github.com/EagleRanger/codex-multimodel-quota-bridge/releases/latest)。办公合集不包含本扩展，也不是安装依赖。
 <!-- windows-app-automation-collection:end -->

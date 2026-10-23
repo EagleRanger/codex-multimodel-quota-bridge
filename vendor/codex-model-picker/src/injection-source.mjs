@@ -1,7 +1,55 @@
 import { createCapacityRecovery } from "./capacity-recovery.mjs";
 import { rebindHeartbeatAutomations } from "./automation-rebind.mjs";
 import { assertPairIdentity, createSwitchReceipts } from "./switch-receipt.mjs";
-export const HOOK_VERSION = 84;
+import { createModelContextGate } from "./model-context-gate.mjs";
+import { ownsProviderSwitch, createSwitchDispatchClaims } from "./switch-dispatch.mjs";
+import { initializeTargetHistory } from "./initialization-turn.mjs";
+import { describeResetTiming, describeResetOutlook } from "./reset-signal-timing.mjs";
+import { describeResetCheck, createResetRefreshController, nextResetCheckDelay } from "./reset-presentation.mjs";
+import { createSwitchFlow, archiveAndVerify } from "./switch-flow.mjs";
+import { parseNativeOpenAIQuota } from "./openai-quota.mjs";
+export const HOOK_VERSION = 127;
+
+export function isValidQuotaProviderData(id, data) {
+  const number = (value) => value !== null && value !== "" && value !== undefined && Number.isFinite(Number(value));
+  if (!data || typeof data !== "object") return false;
+  if (id === "openai") return number(data.remainingPercent);
+  if (id === "glm") {
+    return data.fiveHour && data.weekly &&
+      number(data.fiveHour.remainingPercent) && number(data.weekly.remainingPercent);
+  }
+  return id === "deepseek" && number(data.total);
+}
+
+export function mergeQuotaSnapshots(previous, next) {
+  const source = next && typeof next === "object" ? next : {};
+  const merged = { ...source, schemaVersion: 3, staleProviders: [], unavailableProviders: [] };
+  for (const id of ["openai", "glm", "deepseek"]) {
+    if (source[id]?.ok === true && isValidQuotaProviderData(id, source[id].data)) {
+      const prior = previous?.[id];
+      const incomingAt = Date.parse(source[id].observedAt || source[id].data?.observedAt || "");
+      const priorAt = Date.parse(prior?.observedAt || prior?.data?.observedAt || "");
+      const keepNative = id === "openai" && prior?.ok && prior.source === "Codex 原生实时额度" &&
+        source[id].source !== prior.source && Date.now()-priorAt < 120000;
+      merged[id] = keepNative || (prior?.ok && incomingAt < priorAt) ? { ...prior } : { ...source[id], stale: source[id].stale === true };
+      if (merged[id].stale) merged.staleProviders.push(id);
+    } else if (previous?.[id]?.ok === true && isValidQuotaProviderData(id, previous[id].data)) {
+      merged[id] = { ...previous[id], stale: true };
+      merged.staleProviders.push(id);
+    } else {
+      merged[id] = { ok: false };
+      merged.unavailableProviders.push(id);
+    }
+  }
+  merged.delayed = merged.staleProviders.length > 0 || merged.unavailableProviders.length > 0;
+  return merged;
+}
+
+export function selectAutomaticOpenAIModel(catalogModels = []) {
+  const preferred = ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"];
+  return preferred.find(model => catalogModels.includes(model)) ??
+    catalogModels.find(model => !/^(deepseek-|glm-)/i.test(model) && !/astra/i.test(model)) ?? null;
+}
 
 export function shouldHideRetiredModelLabel(label, catalogModels = []) {
   if (typeof label !== "string" || !Array.isArray(catalogModels)) return false;
@@ -58,6 +106,12 @@ export function buildInjectionSource({
     const isModelPickerConfig = ${matcherSource};
     const shouldHideRetiredModelLabel = ${retiredModelMatcherSource};
     const rebindHeartbeatAutomations = ${automationRebindSource};
+    const describeResetTiming = ${describeResetTiming.toString()};
+    const parseNativeOpenAIQuota = ${parseNativeOpenAIQuota.toString()};
+    const describeResetOutlook = ${describeResetOutlook.toString()};
+    const describeResetCheck = ${describeResetCheck.toString()};
+    const createResetRefreshController = ${createResetRefreshController.toString()};
+    const nextResetCheckDelay = ${nextResetCheckDelay.toString()};
     const catalogModels = ${JSON.stringify([...new Set(catalogModels)])};
     const additionalModels = ${JSON.stringify([...new Set(additionalModels)])};
     const existingDiagnostics = globalThis.__CODEX_MODEL_PICKER_OVERRIDE__;
@@ -219,9 +273,9 @@ export function buildInjectionSource({
           ? "glm-5.3-flash"
           : additionalModels.find((model) => /^glm-/i.test(model)) ?? "glm-5.3-flash";
       }
-      return catalogModels.includes("gpt-6-sol")
-        ? "gpt-6-sol"
-        : catalogModels.find((model) => !/^(deepseek-|glm-)/i.test(model)) ?? "gpt-5.5";
+      const fallback = (${selectAutomaticOpenAIModel.toString()})(catalogModels);
+      if (!fallback) throw new Error("No automatic OpenAI fallback is available; select a model manually.");
+      return fallback;
     };
     const saveProviderFamilies = () => {
       localStorage.setItem(providerFamilyStorageKey, JSON.stringify(providerFamilies));
@@ -255,7 +309,7 @@ export function buildInjectionSource({
     const pause = (milliseconds) =>
       new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-    const showStatus = (message, failed = false) => {
+    const showStatus = (message, failed = false, persistent = false) => {
       const render = () => {
         const previous = document.getElementById("codex-provider-switch-status");
         previous?.remove();
@@ -278,7 +332,7 @@ export function buildInjectionSource({
           pointerEvents: "none",
         });
         document.body?.appendChild(element);
-        setTimeout(() => element.remove(), failed ? 6500 : 3500);
+        if (!persistent) setTimeout(() => element.remove(), failed ? 6500 : 3500);
       };
       if (document.body) render();
       else window.addEventListener("DOMContentLoaded", render, { once: true });
@@ -380,21 +434,11 @@ export function buildInjectionSource({
 
     const quotaWidgetHostId = "codex-quota-widget-host-v" + hookVersion;
     const legacyQuotaWidgetHostId = "codex-quota-widget-host";
-    const quotaWidgetLayoutVersion = "sidebar-footer-v9";
+    const quotaWidgetLayoutVersion = "sidebar-footer-v14";
     const quotaWidgetStorageKey = "codex-quota-details-open-v1";
     const quotaProviderIds = ["openai", "glm", "deepseek"];
     const quotaRetryDelayMs = 15_000;
-    const isValidQuotaProviderData = (id, data) => {
-      const number = (value) => Number.isFinite(Number(value));
-      if (!data || typeof data !== "object") return false;
-      if (id === "openai") return number(data.remainingPercent) && number(data.resetsAt);
-      if (id === "glm") {
-        return data.fiveHour && data.weekly &&
-          number(data.fiveHour.remainingPercent) && number(data.fiveHour.resetsAt) &&
-          number(data.weekly.remainingPercent) && number(data.weekly.resetsAt);
-      }
-      return id === "deepseek" && number(data.total);
-    };
+    const isValidQuotaProviderData = ${isValidQuotaProviderData.toString()};
     const sanitizeQuotaSnapshot = (value) => {
       if (!value || typeof value !== "object") return null;
       const clean = { ...value };
@@ -407,6 +451,8 @@ export function buildInjectionSource({
     };
     let quotaRefreshTimer = null;
     let quotaRetryTimer = null;
+    let openAIQuotaTimer = null;
+    let openAIQuotaReading = false;
     let quotaLastGoodSnapshot = sanitizeQuotaSnapshot(previousQuotaSnapshot);
     let quotaPlacementObserver = null;
     let quotaPlacementPending = false;
@@ -514,17 +560,26 @@ export function buildInjectionSource({
         // moves the conversation/project column beside it. Preserve the old
         // footer semantics by attaching to that wide column, not to the whole
         // sidebar and not inside the 52px icon rail.
+        // Recent shells wrap the real relative-position navigation inside a
+        // static full-sidebar wrapper. Positioning against that wrapper lets
+        // the quota bar escape into the icon rail, so prefer the positioned
+        // content column whenever both layers are present.
         const wideNavigation = [...document.querySelectorAll(".sidebar-navigation")]
           .filter((element) => railSidebar.contains(element) && !rail.contains(element))
           .filter((element) => {
             const rect = element.getBoundingClientRect();
             return isUsableElement(element) && rect.left >= railRect.right - 2;
           })
-          .sort((a, b) => {
-            const aRect = a.getBoundingClientRect();
-            const bRect = b.getBoundingClientRect();
-            return (aRect.left - bRect.left) || (bRect.bottom - aRect.bottom);
-          })[0] ?? null;
+          .map((element) => ({
+            element,
+            rect: element.getBoundingClientRect(),
+            position: getComputedStyle(element).position,
+          }))
+          .sort((a, b) =>
+            Number(b.position !== "static") - Number(a.position !== "static") ||
+            (a.rect.left - b.rect.left) ||
+            (b.rect.bottom - a.rect.bottom)
+          )[0]?.element ?? null;
         if (wideNavigation) {
           return { navigation: wideNavigation, footerHeight: 0, mode: "rail" };
         }
@@ -596,6 +651,9 @@ export function buildInjectionSource({
         "--sidebar-footer-height",
         Math.ceil(mount.footerHeight + hostHeight + (mount.mode === "rail" ? 0 : 3)) + "px",
       );
+      for (const navigation of document.querySelectorAll(".sidebar-navigation")) {
+        if (navigation !== mount.navigation) navigation.style.removeProperty("--sidebar-footer-height");
+      }
       mount.navigation.style.removeProperty("padding-bottom");
       const nativeStyles = getComputedStyle(mount.navigation);
       const nativeToken = (name, fallback) => nativeStyles.getPropertyValue(name).trim() || fallback;
@@ -640,6 +698,7 @@ export function buildInjectionSource({
     };
 
     const formatQuotaResetTime = (value) => {
+      if (value === null || value === undefined || value === "") return "—";
       const date = new Date(Number(value));
       if (!Number.isFinite(date.getTime())) return "—";
       try {
@@ -666,18 +725,7 @@ export function buildInjectionSource({
 
     const cloneQuotaSnapshot = (snapshot) => JSON.parse(JSON.stringify(snapshot ?? {}));
 
-    const mergeQuotaSnapshots = (previous, next) => {
-      const source = next && typeof next === "object" ? next : {};
-      const merged = {
-        ...source,
-        schemaVersion: quotaSnapshotSchemaVersion,
-        generatedAt: source.generatedAt ?? new Date().toISOString(),
-      };
-      for (const id of quotaProviderIds) {
-        if (!source[id]?.ok && previous?.[id]?.ok) merged[id] = previous[id];
-      }
-      return merged;
-    };
+    const mergeQuotaSnapshots = ${mergeQuotaSnapshots.toString()};
 
     const clearQuotaRetryTimer = () => {
       if (!quotaRetryTimer) return;
@@ -720,7 +768,7 @@ export function buildInjectionSource({
         '*{box-sizing:border-box}' +
         '.panel{position:relative;margin:0;background:var(--quota-surface)}.summary{appearance:none;width:100%;min-height:36px;display:flex;align-items:center;padding:7px 16px;border:0;border-top:1px solid var(--quota-divider);border-radius:0;background:var(--quota-surface);color:#1a1c1f;cursor:pointer;text-align:left;font:inherit}.summary:hover{background:var(--quota-hover)}.summary:focus-visible{outline:2px solid #6b7cff;outline-offset:-2px}' +
         '.title{font-size:12px;font-weight:430;white-space:nowrap}.summary-values{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin-inline:auto;color:#1a1c1f;font-size:13px;font-weight:430;font-variant-numeric:tabular-nums}.provider-summary{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-width:0}.provider-icon{display:block;width:13px;height:13px;flex:0 0 13px;fill:currentColor;color:#1a1c1f}.provider-icon.zai{width:14px;height:14px;flex-basis:14px}.provider-icon.deepseek{color:#4d6bfe}.provider-value{font:inherit;color:#1a1c1f;letter-spacing:-.15px;font-weight:500}' +
-        '.detail{display:none;position:absolute;inset-inline:8px;bottom:43px;overflow:hidden;border:1px solid var(--quota-detail-border);border-radius:24px;background:var(--quota-detail-surface);color:#1f2937;box-shadow:0 12px 30px rgba(15,23,42,.13)}.panel.open .detail{display:block}' +
+        '.detail{display:none;position:absolute;inset-inline:8px;bottom:43px;overflow:hidden;border:1px solid var(--quota-detail-border);border-radius:24px;background:var(--quota-detail-surface);color:#1f2937;box-shadow:0 12px 30px rgba(15,23,42,.13)}.panel.open #detail,.panel.reset-open #reset-detail{display:block}' +
         '.head{min-height:40px;display:flex;align-items:center;gap:8px;padding:12px 16px 9px;border-bottom:1px solid rgba(17,24,39,.11)}.updated{font-size:10px;color:#6b7280;font-variant-numeric:tabular-nums;flex:1;text-align:right}.icon{appearance:none;width:24px;height:24px;border:0;border-radius:8px;background:transparent;color:#6b7280;cursor:pointer;font-size:16px;line-height:1}.icon:hover{background:rgba(17,24,39,.07);color:#111827}' +
         '.rows{padding:5px 16px 10px}.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-height:35px;border-bottom:1px solid rgba(17,24,39,.065)}.row:last-child{border-bottom:0}.label{min-width:0;font-size:12px;color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hint{margin-left:4px;color:#9ca3af;font-size:10px}.value{font-size:14px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:#374151}.value.ok{color:#1d6b54}.value.warn{color:#9a6700}.value.danger{color:#b42318}.value.neutral{color:#6b7280}.error{padding:7px 16px 12px;color:#b42318;font-size:10px;line-height:1.35;display:none}.error.visible{display:block}' +
         '@media (prefers-color-scheme:dark){.summary{color:#eef1f5}.summary-values,.provider-value{color:#eef1f5}.provider-icon{color:#eef1f5}.provider-icon.deepseek{color:#77ace2}.detail{color:#edf0f5;box-shadow:0 10px 28px rgba(0,0,0,.34)}.head,.row{border-color:rgba(255,255,255,.09)}.updated,.label{color:#aab2bf}.hint{color:#7f8997}.icon{color:#aab2bf}.icon:hover{background:rgba(255,255,255,.09);color:#fff}.value{color:#e7eaf0}.value.ok{color:#7ed3b5}.value.warn{color:#f3c66d}.value.danger{color:#ff9b91}}' +
@@ -730,6 +778,68 @@ export function buildInjectionSource({
       // sidebar footer mount; document.body is never used as a fallback.
       quotaWidgetHost = host;
       shadow.getElementById("chevron")?.remove();
+      const tiboStyle = document.createElement("style");
+      tiboStyle.textContent =
+        '.panel .detail{bottom:calc(100% + 8px)}' +
+        '.tibo-signal{min-height:24px;display:flex;align-items:center;gap:6px;padding:4px 16px;background:var(--quota-surface);border-top:1px solid var(--quota-divider);font-size:13px;font-weight:430;color:#1a1c1f;font-variant-numeric:tabular-nums;line-height:1.2;overflow:hidden;white-space:nowrap}' +
+        '#tibo-text{min-width:0;overflow:hidden;text-overflow:ellipsis}' +
+        '.tibo-signal.active{color:#1d6b54;font-weight:430}' +
+        '.tibo-signal.hint{color:#9a6700}' +
+        '.tibo-signal.down{color:#6b7280;font-style:normal}' +
+        '.tibo-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#9ca3af}' +
+        '.tibo-signal.active .tibo-dot{background:#1d6b54}' +
+        '.tibo-signal.hint .tibo-dot{background:#9a6700}' +
+        '.tibo-signal.down .tibo-dot{background:#d1d5db}' +
+        '.tibo-link{color:#6b7cff;font-size:13px;font-weight:430;text-decoration:none;flex:0 0 auto;margin-left:auto;cursor:pointer}' +
+        '.tibo-refresh{appearance:none;width:22px;height:22px;flex:0 0 22px;display:flex;align-items:center;justify-content:center;border:0;border-radius:7px;background:transparent;color:#6b7280;cursor:pointer;font-size:14px;line-height:1}' +
+        '.tibo-refresh:hover{background:rgba(26,28,31,.053);color:#111827}' +
+        '.tibo-refresh:disabled{opacity:.55;cursor:default}' +
+        '.tibo-link:hover{text-decoration:underline}' +
+        '@media (prefers-color-scheme:dark){' +
+        '.tibo-signal{color:#eef1f5;border-color:rgba(255,255,255,.09)}' +
+        '.tibo-signal.active{color:#7ed3b5}' +
+        '.tibo-signal.hint{color:#f3c66d}' +
+        '.tibo-signal.down{color:#7f8997}' +
+        '.tibo-dot{background:#7f8997}' +
+        '.tibo-signal.active .tibo-dot{background:#7ed3b5}' +
+        '.tibo-signal.hint .tibo-dot{background:#f3c66d}' +
+        '.tibo-signal.down .tibo-dot{background:#555b63}' +
+        '.tibo-refresh{color:#aab2bf}' +
+        '.tibo-refresh:hover{background:rgba(255,255,255,.09);color:#fff}}';
+      shadow.appendChild(tiboStyle);
+      const usabilityStyle = document.createElement("style");
+      usabilityStyle.textContent =
+        ':host{container-type:inline-size}.detail{bottom:calc(100% + 8px);max-height:calc(100vh - 160px);overflow-y:auto}.value{font-weight:500}.row-note{color:#6b7280}.icon:disabled{opacity:.55;cursor:default}.icon:focus-visible,.tibo-refresh:focus-visible,.tibo-link:focus-visible,.source-credit:focus-visible{outline:2px solid #6b7cff;outline-offset:2px}.provider-summary[data-state="stale"]{text-decoration:underline dotted;text-underline-offset:4px}.source-credit{display:block;padding:0 16px 10px;font-size:10px;color:#6b7280;text-decoration:none}.source-credit:hover{text-decoration:underline}.source-credit[hidden]{display:none}' +
+        '@container(max-width:260px){.summary{flex-direction:column;align-items:flex-start;gap:6px;padding:8px 12px}.summary-values{align-self:center;gap:8px}.tibo-signal{padding-inline:12px}.rows{padding-inline:12px}}' +
+        '@media(prefers-color-scheme:dark){.row-note,.source-credit{color:#aab2bf}}';
+      shadow.appendChild(usabilityStyle);
+      const resetStyle = document.createElement("style");
+      resetStyle.textContent =
+        '.tibo-signal{cursor:pointer}.tibo-trigger{appearance:none;display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:2px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.tibo-trigger:focus-visible{outline:2px solid #6b7cff;outline-offset:2px;border-radius:3px}' +
+        '.reset-detail .head{padding:12px 16px}.reset-detail .head .icon{margin-left:auto}.reset-content{padding:0 16px 14px;font-size:12px;line-height:1.5}.reset-status{margin:10px 0;color:#9a6700;font-size:12px}.reset-fields{margin:0}.reset-fields dt{color:#6b7280;font-size:11px;margin-top:10px}.reset-fields dd{margin:2px 0 0;overflow-wrap:anywhere;font-weight:430}.reset-fields .reset-estimate{font-size:16px;font-weight:500;line-height:1.4}.reset-note{color:#6b7280;margin:8px 0 12px;font-size:11px}.reset-original{margin:10px 0;padding-top:10px;border-top:1px solid var(--quota-divider);overflow-wrap:anywhere;white-space:pre-wrap;font-size:11px}.reset-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#6b7280;font-size:10px}.reset-actions a{color:#6b7cff;font-size:12px;text-decoration:none}.reset-actions a:hover{text-decoration:underline}.reset-detail .source-credit{font-size:10px;padding-bottom:12px}' +
+        '@media(prefers-color-scheme:dark){.reset-fields dt,.reset-note,.reset-actions{color:#aab2bf}.reset-status{color:#f3c66d}}';
+      shadow.appendChild(resetStyle);
+      const resetDetail = document.createElement("section");
+      resetDetail.id = "reset-detail";
+      resetDetail.className = "detail reset-detail";
+      resetDetail.setAttribute("role", "region");
+      resetDetail.setAttribute("aria-label", "重置预告详情");
+      resetDetail.innerHTML = '<div class="head"><span class="title">额度重置</span><button type="button" class="icon" id="reset-close" aria-label="关闭重置详情">×</button></div><div class="reset-content"><p class="reset-status" id="reset-status"></p><p id="reset-refresh-result" aria-live="polite"></p><dl class="reset-fields"><dt>消息时间 · 北京时间</dt><dd id="reset-published">—</dd><dt>原文预告时间</dt><dd id="reset-announced">—</dd><dt>预告重置时间 · 北京时间</dt><dd id="reset-deadline">—</dd><dt>到账观测 / 历史参考 · 北京时间</dt><dd class="reset-estimate" id="reset-estimate">尚未说明</dd></dl><p class="reset-note" id="reset-note"></p><p id="reset-advice"></p><details><summary>观测依据与社区反馈</summary><div id="reset-evidence"></div></details><blockquote class="reset-original" id="reset-original"></blockquote><div class="reset-actions"><a id="reset-original-link" target="_blank" rel="noopener noreferrer">查看 X 原帖</a><span id="reset-checked"></span></div></div>';
+      shadow.querySelector(".panel").appendChild(resetDetail);
+      const tiboBar = document.createElement("div");
+      tiboBar.id = "tibo-signal";
+      tiboBar.className = "tibo-signal idle";
+      tiboBar.innerHTML = '<button type="button" class="tibo-trigger" id="tibo-toggle" aria-controls="reset-detail" aria-expanded="false" aria-label="查看重置预告和预计时间"><span class="tibo-dot"></span><span id="tibo-text">Tibo 信号检查中…</span></button>';
+      const tiboRefresh = document.createElement("button");
+      tiboRefresh.id = "tibo-refresh";
+      tiboRefresh.className = "tibo-refresh";
+      tiboRefresh.type = "button";
+      tiboRefresh.title = "刷新 Tibo 重置信号";
+      tiboRefresh.setAttribute("aria-label", "刷新 Tibo 重置信号");
+      tiboRefresh.textContent = "↻";
+      tiboBar.appendChild(tiboRefresh);
+      const summaryButton = shadow.querySelector(".summary");
+      summaryButton?.parentElement?.insertBefore(tiboBar, summaryButton);
       const appendQuotaResetNote = (valueId, noteId) => {
         const value = shadow.getElementById(valueId);
         const row = value?.closest?.(".row");
@@ -738,27 +848,51 @@ export function buildInjectionSource({
         note.id = noteId;
         note.className = "row-note";
         note.textContent = "—";
-        note.style.cssText = "grid-column:1/-1;min-width:0;margin-top:-2px;margin-bottom:1px;color:#6b7280;font-size:10px;line-height:1.3;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;word-break:break-word;";
+        note.style.cssText = "grid-column:1/-1;min-width:0;margin-top:-2px;margin-bottom:1px;font-size:10px;line-height:1.3;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;word-break:break-word;";
         row.appendChild(note);
       };
       appendQuotaResetNote("openai", "openai-reset");
       appendQuotaResetNote("glm", "glm-reset");
       const panel = shadow.querySelector(".panel");
       const toggle = shadow.getElementById("toggle");
+      toggle.setAttribute("aria-controls", "detail");
+      shadow.getElementById("detail").setAttribute("role", "region");
+      shadow.getElementById("detail").setAttribute("aria-label", "API 额度明细");
       const setDetailOpen = (open) => {
+        if (open) { panel.classList.remove("reset-open"); shadow.getElementById("tibo-toggle").setAttribute("aria-expanded", "false"); }
         panel.classList.toggle("open", open);
         toggle.setAttribute("aria-expanded", open ? "true" : "false");
         try { localStorage.setItem(quotaWidgetStorageKey, open ? "1" : "0"); } catch {}
       };
+      const setResetOpen = (open) => {
+        if (open) { setDetailOpen(false); renderTiboDetails(tiboLastPayload); }
+        panel.classList.toggle("reset-open", open);
+        shadow.getElementById("tibo-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+      };
       try { setDetailOpen(localStorage.getItem(quotaWidgetStorageKey) === "1"); } catch {}
-      toggle.addEventListener("click", () => setDetailOpen(!panel.classList.contains("open")));
+      toggle.addEventListener("click", () => { setDetailOpen(!panel.classList.contains("open")); if (panel.classList.contains("open")) void refreshOpenAIQuota(); });
+      shadow.getElementById("tibo-toggle").addEventListener("click", () => setResetOpen(!panel.classList.contains("reset-open")));
+      tiboBar.addEventListener("click", event => { if (!event.target.closest("button,a")) setResetOpen(!panel.classList.contains("reset-open")); });
+      shadow.getElementById("reset-close").addEventListener("click", () => { setResetOpen(false); shadow.getElementById("tibo-toggle").focus({ preventScroll: true }); });
+      window.addEventListener("keyup", (event) => {
+        if (!host.isConnected || (!panel.classList.contains("open") && !panel.classList.contains("reset-open")) || event.key !== "Escape") return;
+        const focusWasInside = !!shadow.activeElement;
+        const wasReset = panel.classList.contains("reset-open");
+        setDetailOpen(false);
+        setResetOpen(false);
+        event.preventDefault();
+        event.stopPropagation();
+        if (focusWasInside) (wasReset ? shadow.getElementById("tibo-toggle") : toggle).focus({ preventScroll: true });
+      }, { capture: true });
       document.addEventListener("pointerdown", (event) => {
-        if (!panel.classList.contains("open")) return;
+        if (!panel.classList.contains("open") && !panel.classList.contains("reset-open")) return;
         const eventPath = typeof event?.composedPath === "function" ? event.composedPath() : [];
         if (eventPath.includes(host)) return;
         setDetailOpen(false);
+        setResetOpen(false);
       }, { capture: true });
       shadow.getElementById("refresh").addEventListener("click", () => refreshQuotaWidget(true));
+      shadow.getElementById("tibo-refresh").addEventListener("click", () => refreshTiboSignal(true));
       placeQuotaWidget();
       quotaWidgetEverMounted = true;
       return host;
@@ -804,11 +938,25 @@ export function buildInjectionSource({
         updateQuotaWidgetValue(shadow, "deepseek", Number.isFinite(total) ? "¥" + total.toFixed(2) : "—", total > 0 ? 100 : 0);
         shadow.getElementById("summary-deepseek").textContent = Number.isFinite(total) ? "¥" + total.toFixed(2) : "—";
       } else { updateQuotaWidgetValue(shadow, "deepseek", "暂不可读", NaN); shadow.getElementById("summary-deepseek").textContent = "—"; problems.push("DeepSeek"); }
-      error.textContent = problems.length ? problems.join("、") + " 读取未更新；已保留最近成功值。" : "";
-      error.classList.toggle("visible", problems.length > 0);
+      const names = { openai: "OpenAI", glm: "GLM", deepseek: "DeepSeek" };
+      const staleNames = [];
+      for (const id of quotaProviderIds) {
+        const value = shadow.getElementById("summary-" + id);
+        const group = value.closest(".provider-summary");
+        const stale = snapshot?.[id]?.stale === true || (snapshot?.delayed && !snapshot?.staleProviders);
+        group.dataset.state = snapshot?.[id]?.ok ? (stale ? "stale" : "fresh") : "unavailable";
+        group.title = names[id] + (id === "glm" ? "（5小时 / 周）" : "") + "：" + value.textContent +
+          (stale ? " · 上次成功值" : "") +
+          (snapshot?.[id]?.observedAt ? " · " + formatQuotaUpdateTime(snapshot[id].observedAt) : "");
+        if (stale && snapshot?.[id]?.ok) staleNames.push(names[id]);
+      }
+      error.textContent = [staleNames.length ? staleNames.join("、") + " 未更新，显示上次成功值。" : "",
+        problems.length ? problems.join("、") + " 暂不可读。" : ""].filter(Boolean).join(" ");
+      error.classList.toggle("visible", !!error.textContent);
       shadow.getElementById("updated").textContent = (snapshot?.delayed ? "数据延迟 · " : "") + formatQuotaUpdateTime(snapshot?.generatedAt ?? Date.now());
       shadow.getElementById("toggle").setAttribute("aria-label", "API 额度：OpenAI、Z.ai GLM、DeepSeek");
       quotaWidgetRendered = true;
+      placeQuotaWidget();
     };
 
     const renderQuotaWidgetError = (reason) => {
@@ -830,19 +978,41 @@ export function buildInjectionSource({
       quotaWidgetRendered = true;
     };
 
+    const refreshOpenAIQuota = async () => {
+      if (openAIQuotaReading || !quotaWidgetHost?.isConnected || Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__) !== hookVersion) return;
+      openAIQuotaReading = true;
+      try {
+        const openai = parseNativeOpenAIQuota(await sendRequest("account/rateLimits/read", {}, 10_000));
+        if (Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__) !== hookVersion) return;
+        quotaLastGoodSnapshot = mergeQuotaSnapshots(quotaLastGoodSnapshot, { ...quotaLastGoodSnapshot, generatedAt:new Date().toISOString(), openai });
+        globalThis.__CODEX_QUOTA_LAST_SUCCESS__ = quotaLastGoodSnapshot;
+        diagnostics.lastNativeOpenAIQuotaError = null;
+        renderQuotaWidget(quotaLastGoodSnapshot);
+      } catch (error) {
+        diagnostics.lastNativeOpenAIQuotaError = String(error?.message || error);
+        if (quotaLastGoodSnapshot?.openai?.ok && Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__) === hookVersion) {
+          quotaLastGoodSnapshot = mergeQuotaSnapshots(quotaLastGoodSnapshot, { ...quotaLastGoodSnapshot, openai:{...quotaLastGoodSnapshot.openai, stale:true} });
+          globalThis.__CODEX_QUOTA_LAST_SUCCESS__ = quotaLastGoodSnapshot;
+          renderQuotaWidget(quotaLastGoodSnapshot);
+        }
+      } finally { openAIQuotaReading = false; }
+    };
+
     const refreshQuotaWidget = async (manual = false) => {
       const host = ensureQuotaWidget();
       // Surfaces without the sidebar footer keep the card detached, so skip the
       // main-process round trip there instead of refreshing an invisible card.
       if (!host || !host.isConnected || host.dataset.refreshing === "1") return;
+      void refreshOpenAIQuota();
       host.dataset.refreshing = "1";
       clearQuotaRetryTimer();
       const refresh = host.shadowRoot.getElementById("refresh");
       refresh.disabled = true;
+      refresh.setAttribute("aria-busy", "true");
+      host.shadowRoot.getElementById("updated").textContent = "正在刷新…";
       try {
         const snapshot = await sendRequest("codex/quota/read", {}, manual ? 30_000 : 22_000);
         const merged = mergeQuotaSnapshots(quotaLastGoodSnapshot, snapshot);
-        merged.delayed = quotaProviderIds.some((id) => !snapshot?.[id]?.ok);
         quotaLastGoodSnapshot = merged;
         globalThis.__CODEX_QUOTA_LAST_SUCCESS__ = merged;
         renderQuotaWidget(merged);
@@ -851,7 +1021,119 @@ export function buildInjectionSource({
         renderQuotaWidgetError(error);
         scheduleQuotaRetry();
       }
-      finally { refresh.disabled = false; delete host.dataset.refreshing; }
+      finally { refresh.disabled = false; refresh.removeAttribute("aria-busy"); delete host.dataset.refreshing; }
+    };
+
+    const formatTiboSignalTime = (value) => {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      const pad = (part) => String(part).padStart(2, "0");
+      return pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " +
+        pad(date.getHours()) + ":" + pad(date.getMinutes());
+    };
+
+    let tiboLastPayload = globalThis.__CODEX_RESET_LAST_PAYLOAD__ || null;
+    let tiboFeedbackTimer = null;
+    let tiboRefreshTimer = null;
+    const renderTiboDetails = (payload) => {
+      const shadow = quotaWidgetHost?.shadowRoot;
+      if (!shadow?.getElementById("reset-detail")) return;
+      const view = describeResetCheck(payload,Date.now(),describeResetTiming(payload?.signals?.[0])), signal = view.signal;
+      const timing = describeResetTiming(signal);
+      const outlook = describeResetOutlook(signal, timing, payload?.timingObservations);
+      const field = (id,value,visible) => {
+        const element = shadow.getElementById(id);
+        element.textContent = value;
+        element.hidden = !visible;
+        element.previousElementSibling.hidden = !visible;
+      };
+      field("reset-published",timing.publishedLabel,!!signal);
+      field("reset-announced",timing.originalTiming,view.showTiming);
+      field("reset-deadline",timing.estimateLabel,view.showTiming);
+      field("reset-estimate",outlook.label,view.showForecast);
+      shadow.getElementById("reset-note").textContent = view.showTiming ?
+        (view.expired ? "预告时间已过，尚未确认完成。" : "")+timing.note+" "+outlook.note :
+        signal ? "这是公告记录；个人到账情况以实际额度为准。" : "未检出不代表没有发生；仅检查 X 主页可读取的近期发言。";
+      const advice = shadow.getElementById("reset-advice");
+      advice.textContent = outlook.advice;
+      advice.hidden = !view.showTiming;
+      const evidence = shadow.getElementById("reset-evidence");
+      evidence.replaceChildren();
+      for (const row of outlook.evidence) {
+        const p = document.createElement("p"); p.textContent = row.text;
+        if (["https://x.com/","https://community.openai.com/"].some(prefix=>String(row.url || "").startsWith(prefix))) {
+          const a=document.createElement("a");a.href=row.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=" 原文";p.appendChild(a);
+        }
+        evidence.appendChild(p);
+      }
+      if(signal?.association?.reason) {
+        const p=document.createElement("p");p.textContent=signal.association.reason;evidence.appendChild(p);
+      }
+      for(const row of (signal?.context || []).slice(0,3)) {
+        if(!/^https:\\/\\/x\\.com\\/thsottiaux\\/status\\/[0-9]+$/.test(String(row.url || ""))) continue;
+        const p=document.createElement("p"),a=document.createElement("a");
+        p.textContent=formatTiboSignalTime(row.publishedAt)+" · "+String(row.body || "").slice(0,300);
+        a.href=row.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=" 原帖";p.appendChild(a);evidence.appendChild(p);
+      }
+      const coverage=document.createElement("p");
+      coverage.textContent=payload?.sourceHealth?.ok ? "直接核对 Tibo 的 X 主页及原帖；不保证覆盖全部回复。" :
+        "本次 X 读取未完成，不能据此判断没有新重置。";
+      evidence.appendChild(coverage);
+      if(payload?.persistenceHealth?.ok === false) {
+        const p=document.createElement("p");p.textContent="本地记录保存失败，重启后可能需要重新读取。";evidence.appendChild(p);
+      }
+      shadow.getElementById("reset-status").textContent=view.summary;
+      shadow.getElementById("reset-refresh-result").textContent=view.feedback;
+      shadow.getElementById("reset-original").textContent=signal?.body || "";
+      shadow.getElementById("reset-original").hidden=!signal;
+      shadow.getElementById("reset-checked").textContent=payload?.sourceHealth?.checkedAt ? "核对 "+formatTiboSignalTime(payload.sourceHealth.checkedAt) : "";
+      const link=shadow.getElementById("reset-original-link"),url=String(signal?.url || "");
+      link.hidden=!/^https:\\/\\/x\\.com\\/thsottiaux\\/status\\/[0-9]+$/.test(url);
+      if(!link.hidden)link.href=url;else link.removeAttribute("href");
+    };
+
+    const renderTiboSignal = (payload) => {
+      if(Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__)!==hookVersion) return;
+      tiboLastPayload=payload;
+      globalThis.__CODEX_RESET_LAST_PAYLOAD__=payload;
+      const shadow=quotaWidgetHost?.shadowRoot,bar=shadow?.getElementById("tibo-signal"),text=shadow?.getElementById("tibo-text");
+      if(!bar || !text)return;
+      const timing=describeResetTiming(payload?.signals?.[0]);
+      const view=describeResetCheck(payload,Date.now(),timing);
+      bar.className="tibo-signal "+view.state;
+      text.textContent=view.summary;
+      bar.title=view.feedback+(payload?.sourceHealth?.checkedAt ? " · 检查 "+formatTiboSignalTime(payload.sourceHealth.checkedAt) : "")+
+        (Number.isFinite(timing.dueAt) ? " · "+timing.note : "");
+      renderTiboDetails(payload);
+    };
+
+    const readTiboSignalPayload = manual => sendRequest("codex/tibo/read", manual ? { force: "1" } : {}, 20_000);
+    const tiboRefreshController=createResetRefreshController({
+      read:readTiboSignalPayload,apply:renderTiboSignal,cached:()=>tiboLastPayload,
+      onState:({busy,manual,payload})=>{
+        if(Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__)!==hookVersion)return;
+        const host=quotaWidgetHost,shadow=host?.shadowRoot,refresh=shadow?.getElementById("tibo-refresh");
+        if(!refresh)return;
+        clearTimeout(tiboFeedbackTimer);
+        clearTimeout(tiboRefreshTimer);
+        refresh.disabled=busy;
+        refresh.title=busy ? "正在核对 X 原帖…" : "刷新 Tibo 重置信号";
+        if(busy){host.dataset.tiboRefreshing="1";refresh.setAttribute("aria-busy","true");}
+        else {delete host.dataset.tiboRefreshing;refresh.removeAttribute("aria-busy");}
+        if(!busy)tiboRefreshTimer=setTimeout(()=>{
+          if(!document.hidden)void refreshTiboSignal();
+        },nextResetCheckDelay(payload));
+        const detail=shadow.getElementById("reset-refresh-result");
+        if(detail)detail.textContent=busy ? "正在核对 X 原帖…" : describeResetCheck(payload).feedback;
+        if(manual) {
+          shadow.getElementById("tibo-text").textContent=busy ? "正在核对 X 原帖…" : describeResetCheck(payload).feedback;
+          if(!busy)tiboFeedbackTimer=setTimeout(()=>renderTiboSignal(tiboLastPayload),5000);
+        }
+      },
+    });
+    const refreshTiboSignal = (manual=false) => {
+      if(!quotaWidgetHost?.isConnected || Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__)!==hookVersion)return;
+      return tiboRefreshController.refresh(manual);
     };
 
     const startQuotaWidget = () => {
@@ -877,13 +1159,22 @@ export function buildInjectionSource({
         quotaPlacementObserver.observe(document.body, { childList: true, subtree: true });
       }
       refreshQuotaWidget();
+      refreshTiboSignal();
+      if (!openAIQuotaTimer) openAIQuotaTimer = setInterval(() => {
+        if (!document.hidden) void refreshOpenAIQuota();
+      }, 30_000);
       if (!quotaRefreshTimer) quotaRefreshTimer = setInterval(() => {
-        if (!document.hidden) refreshQuotaWidget();
+        if (!document.hidden) {
+          refreshQuotaWidget();
+        }
       }, 120_000);
     };
     if (typeof document !== "undefined" && document.body) startQuotaWidget();
     else if (typeof window !== "undefined") window.addEventListener("DOMContentLoaded", startQuotaWidget, { once: true });
     if (typeof window !== "undefined") window.addEventListener("resize", placeQuotaWidget, { passive: true });
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => {
+      if (!document.hidden && Number(globalThis.__CODEX_QUOTA_WIDGET_OWNER_VERSION__) === hookVersion) { void refreshQuotaWidget(); void refreshOpenAIQuota(); refreshTiboSignal(); }
+    });
 
     diagnostics.interruptTurn = (threadId, turnId) => {
       if (typeof threadId !== "string" || !threadId || typeof turnId !== "string" || !turnId) {
@@ -1089,49 +1380,44 @@ export function buildInjectionSource({
       throw new Error("Target task opened but its composer did not become ready; source task was kept.");
     };
 
-    const restoreSourceModel = async (threadId, model) => {
-      if (!threadId || !model) return;
-      const key = threadId + "\u0000" + model;
-      suppressedSettings.add(key);
-      try {
-        await sendRequest("thread/settings/update", { threadId, model, __codexProviderSwitchBypass: true });
-      } finally {
-        setTimeout(() => suppressedSettings.delete(key), 1_000);
-      }
-    };
-
-    const archiveThreadWithRetry = async (threadId, provider = null, attempts = 3) => {
-      let lastError = null;
-      for (let attempt = 1; attempt <= attempts; attempt += 1) {
-        try {
-          await sendRequest("thread/archive", {
-            threadId,
-            ...(provider ? { modelProvider: provider } : {}),
-          });
-          return;
-        } catch (error) {
-          lastError = error;
-          if (attempt < attempts) await pause(250 * attempt);
-        }
-      }
-      throw lastError ?? new Error("Task archive failed.");
-    };
-
-    const archiveSourceThroughProviderContext = async ({
+    const verifySourceCleanupIdentity = async ({
       sourceThreadId,
       sourceProvider,
-      sourceModel,
       targetThreadId,
       targetProvider,
-      targetModel,
+      switchReceipt,
     }) => {
-      // Archival is a native per-task operation; resuming full source history
-      // first can stall large tasks and leaves two visible entries on timeout.
+      const currentThreads = [];
       for (const [threadId, modelProvider] of [[sourceThreadId, sourceProvider], [targetThreadId, targetProvider]]) {
         const current = (await sendRequest("thread/read", { threadId, modelProvider, includeTurns: false }))?.thread;
-        if (current?.id !== threadId || current.status?.type === "active") throw new Error("A task became active or unavailable before source archive; both entries retained.");
+        if (current?.id !== threadId) throw new Error("A task became unavailable before source archive; both entries retained.");
+        currentThreads.push(current);
       }
-      await archiveThreadWithRetry(sourceThreadId, sourceProvider);
+      const [source, target] = currentThreads;
+      if (source.status?.type === 'active') throw new Error('Source became active before archive; both entries retained.');
+      const latest = loadProviderFamilies();
+      const familyId = latest.threadToFamily[sourceThreadId];
+      const family = latest.families[familyId];
+      if (family?.switchReceipt?.id !== switchReceipt.id || family.providers?.[sourceProvider] !== sourceThreadId) throw new Error('Switch intent changed before cleanup; both entries retained.');
+      checkPairIdentity(source, target, latest, familyId, targetProvider);
+      const targetPath = String(target.path ?? target.rolloutPath ?? '').split(String.fromCharCode(92)).join('/');
+      if (target.archived === true || targetPath.includes('/archived_sessions/')) throw new Error('Verified target is now archived; source retained.');
+      const sourceSelected = Array.from(document.querySelectorAll('[data-app-action-sidebar-thread-id]')).some(row =>
+        row.dataset.appActionSidebarThreadId === 'local:' + sourceThreadId && row.dataset.appActionSidebarThreadSelected === 'true');
+      if (sourceSelected) throw new Error('User returned to the source before cleanup; source retained.');
+      // A user may start working in the already verified target. Only the idle
+      // source is being archived; target activity is not an archival veto.
+    };
+
+    const archiveSourceThroughProviderContext = async (options) => {
+      // Archival is a native per-task operation; never reload full history.
+      await verifySourceCleanupIdentity(options);
+      const { sourceThreadId, sourceProvider, switchReceipt } = options;
+      await (${archiveAndVerify.toString()})({
+        request: sendRequest, threadId: sourceThreadId, provider: sourceProvider,
+        readCheckpoint: () => switchReceipt.archive ?? null,
+        checkpoint: archive => receipts.patch(switchReceipt, { archive }),
+      });
     };
 
     const verifyTargetHistoryReadable = async (threadId, provider, { allowUnmaterialized = false } = {}) => {
@@ -1166,7 +1452,7 @@ export function buildInjectionSource({
       throw lastError ?? new Error("Target task history could not be verified.");
     };
 
-    const materializeTargetHistory = async (threadId, provider) => {
+    const materializeTargetHistory = async (threadId, provider, receipt) => {
       const initialStatus = await verifyTargetHistoryReadable(threadId, provider, {
         allowUnmaterialized: true,
       });
@@ -1175,46 +1461,34 @@ export function buildInjectionSource({
       // thread/start only creates metadata. Opening that empty record produces
       // "missing source rollout" in Codex, so keep the source visible until a
       // bounded initialization turn has committed real history.
-      const started = await sendRequest("turn/start", {
-        threadId,
-        ...(provider ? { modelProvider: provider } : {}),
-        effort: "low",
-        input: [{
-          type: "text",
-          text: "这是供应商切换的初始化交接。只依据开发指令中已经内嵌的项目 Loop 与精简交接包核对；本轮不要调用工具或另读文件，只用一句话确认已接续并等待用户下一条指令，不要开始项目工作。",
-        }],
-      }, 20_000);
-      const turnId = started?.turn?.id ?? started?.id;
-      if (!turnId) throw new Error("Target task initialization did not return a turn ID.");
-
-      const deadline = Date.now() + 90_000;
-      while (Date.now() < deadline) {
-        const page = await sendRequest("thread/turns/list", {
-          threadId,
-          ...(provider ? { modelProvider: provider } : {}),
-          limit: 2,
-          sortDirection: "desc",
-          itemsView: "full",
-        }, 12_000);
-        const turns = Array.isArray(page?.data)
-          ? page.data
-          : Array.isArray(page?.turns)
-            ? page.turns
-            : [];
-        const turn = turns.find((candidate) => candidate?.id === turnId) ?? turns[0];
-        if (turn?.status === "completed") return "materialized";
-        if (["failed", "cancelled", "interrupted"].includes(turn?.status)) {
-          throw new Error(
-            "Target task initialization failed: " +
-            String(turn?.error?.message ?? turn.status),
-          );
-        }
-        await pause(500);
+      if (receipt) receipts.patch(receipt, { initialization: { status: 'unknown' } });
+      let result;
+      try { result = await (${initializeTargetHistory.toString()})({
+        request: sendRequest, threadId, provider,
+        onStarted: turnId => { if (receipt) receipts.patch(receipt, { initialization: { turnId, status: 'pending' } }); },
+        subscribe: handler => {
+          const listener = event => handler(event.data);
+          window.addEventListener('message', listener);
+          return () => window.removeEventListener('message', listener);
+        },
+      }); } catch (error) {
+        if (receipt && !error?.initializationUncertain) receipts.patch(receipt, { initialization: { ...receipt.initialization, status: 'failed' } });
+        throw error;
       }
-      throw new Error("Target task initialization timed out before history became readable.");
+      await verifyTargetHistoryReadable(threadId, provider);
+      if (receipt) receipts.patch(receipt, { initialization: { ...receipt.initialization, status: 'completed' } });
+      return result;
     };
 
-    const runProviderSwitchUnlocked = async (request) => {
+    const ensureModelContext = (${createModelContextGate.toString()})({
+      request: (method, params, timeoutMs) => sendRequest(method, params, timeoutMs),
+      subscribe: handler => {
+        const listener = event => handler(event.data);
+        window.addEventListener("message", listener);
+        return () => window.removeEventListener("message", listener);
+      },
+    });
+    const runProviderSwitchUnlocked = async (request, control) => {
       const sourceThreadId = request?.sourceThreadId;
       const targetModel = request?.model;
       const targetProvider = request?.provider;
@@ -1238,10 +1512,12 @@ export function buildInjectionSource({
       providerSwitch.lastAcceptance = null;
       providerSwitch.lastHandoffMessageCount = null;
       providerSwitch.lastAutomationRebind = null;
+      providerSwitch.lastModelContext = null;
       let sourceThread;
       let targetVerified = false;
       let targetThreadId = null;
       let automationBindingUncertain = false;
+      let contextRepairUncertain = false;
       let switchReceipt = null;
       try {
         const sourceProviderHint = registeredProviderForThreadId(sourceThreadId);
@@ -1263,6 +1539,14 @@ export function buildInjectionSource({
             threadId: sourceThreadId,
             model: targetModel,
             __codexProviderSwitchBypass: true,
+          });
+          providerSwitch.lastModelContext = sourceThread.status?.type === 'active'
+            ? { status: 'deferred', basis: 'same_provider_active_turn' }
+            : await ensureModelContext({
+            threadId: sourceThreadId, model: targetModel, provider: targetProvider,
+            readReceipt: () => familyForSource(sourceThread).family.contextRepair ?? null,
+            writeReceipt: contextRepair => { familyForSource(sourceThread).family.contextRepair = contextRepair; saveProviderFamilies(); },
+            notify: showStatus,
           });
           providerSwitch.status = "same_provider";
           return { threadId: sourceThreadId };
@@ -1294,6 +1578,17 @@ export function buildInjectionSource({
             if (targetLoop.root !== providerSwitch.lastProjectLoopRoot) throw new Error("Source and target resolve to different project Loops.");
           }
           if (beforeResume?.status?.type === "active") throw new Error("Target task is still active; wait for it to finish before switching.");
+          if (['pending', 'unknown'].includes(switchReceipt.initialization?.status)) {
+            const id = switchReceipt.initialization.turnId;
+            const page = id ? await sendRequest('thread/turns/list', { threadId: pairedThreadId, modelProvider: targetProvider, limit: 20, sortDirection: 'desc', itemsView: 'summary' }) : null;
+            const turns = page?.data ?? page?.turns ?? [];
+            if (!id || !turns.some(turn => turn?.id === id && turn.status === 'completed')) {
+              const error = new Error('Previous initialization is not confirmed; existing task retained without replay.');
+              error.initializationUncertain = true;
+              throw error;
+            }
+            receipts.patch(switchReceipt, { initialization: { turnId: id, status: 'completed' } });
+          }
           // Remember the existing slot before unarchiving: a failed/late resume
           // must roll it back, never discard it and create another native task.
           targetThreadId = pairedThreadId;
@@ -1326,6 +1621,17 @@ export function buildInjectionSource({
               delete pairedSettings.reasoningEffort;
             }
             await sendRequest("thread/settings/update", pairedSettings);
+            try {
+              providerSwitch.lastModelContext = await ensureModelContext({
+                threadId: pairedThreadId, model: targetModel, provider: targetProvider,
+                readReceipt: () => switchReceipt.contextRepair ?? null,
+                writeReceipt: contextRepair => receipts.patch(switchReceipt, { contextRepair }),
+                notify: showStatus,
+              });
+            } catch (error) {
+              contextRepairUncertain = error?.contextRepairUncertain === true;
+              throw error;
+            }
             // Resume overrides are ignored for already-loaded tasks. Persist
             // the bounded handoff without starting an acknowledgement turn.
             const handoffParams = {
@@ -1395,8 +1701,19 @@ export function buildInjectionSource({
         const targetHistoryStatus = await (request.existingOnly ? verifyTargetHistoryReadable : materializeTargetHistory)(
           targetThreadId,
           targetProvider,
+          switchReceipt,
         );
+        if (!reusedTarget && targetHistoryStatus === 'materialized') {
+          // The cheap acknowledgement must not become the user's lasting
+          // reasoning selection for the newly allocated task.
+          const settledSettings = { ...requestedSettings, threadId: targetThreadId, model: targetModel,
+            effort: requestedSettings.effort ?? requestedSettings.reasoningEffort ?? sourceThread.reasoningEffort ?? 'high',
+            __codexProviderSwitchBypass: true };
+          delete settledSettings.reasoningEffort;
+          await sendRequest('thread/settings/update', settledSettings);
+        }
         targetVerified = true;
+        receipts.patch(switchReceipt, { phase: "target_ready" });
         providerSwitch.lastTargetThreadId = targetThreadId;
         const cleanupErrors = [];
         if (sourceThread.name) {
@@ -1410,6 +1727,10 @@ export function buildInjectionSource({
             cleanupErrors.push(cleanupError);
           }
         }
+        const sourceBeforeOpen = (await sendRequest('thread/read', { threadId: sourceThreadId, modelProvider: sourceProvider, includeTurns: false }))?.thread;
+        if (sourceBeforeOpen?.id !== sourceThreadId || sourceBeforeOpen.status?.type === 'active') throw new Error('Source changed while preparing target; entrances retained.');
+        if (!control.canPresent()) throw new Error("Manual interaction during preparation; target retained without navigation.");
+        assertSwitchWindowSafe(sourceThreadId);
         await openThreadInCurrentWindow(targetThreadId);
         // The initialization turn is terminal before the target is opened, so
         // it cannot race the desktop composer into a permanent pending state.
@@ -1420,10 +1741,16 @@ export function buildInjectionSource({
           targetSelectedInCurrentWindow: true,
           targetComposerEditable: true,
           projectLoopStatus: providerSwitch.lastProjectLoopStatus,
+          modelContext: providerSwitch.lastModelContext ?? { status: "compatible", basis: "new_task" },
           sourceArchived: false,
           modelReply: "unverified",
           semanticHandoff: "unverified",
         };
+        if (!control.isCurrent()) throw new Error('Switch owner changed after target presentation; entrances retained.');
+        // Presentation is now proven. Typing/working in that target must not
+        // cancel bookkeeping or cause another navigation/model write.
+        receipts.patch(switchReceipt, { phase: "ui_verified", uiVerified: true });
+        await verifySourceCleanupIdentity({ sourceThreadId, sourceProvider, targetThreadId, targetProvider, switchReceipt });
         automationBindingUncertain = true;
         const automationRebind = await rebindHeartbeatAutomations({
           sourceThreadId,
@@ -1434,6 +1761,7 @@ export function buildInjectionSource({
           writeCheckpoint: automation => receipts.patch(switchReceipt, { automation }),
         });
         automationBindingUncertain = false;
+        receipts.patch(switchReceipt, { phase: "schedule_verified" });
         providerSwitch.lastAutomationRebind = automationRebind;
         providerSwitch.lastAcceptance.automationRebind = automationRebind;
         try {
@@ -1444,6 +1772,7 @@ export function buildInjectionSource({
             targetThreadId,
             targetProvider,
             targetModel,
+            switchReceipt,
           });
           providerSwitch.lastAcceptance.sourceArchived = true;
         } catch (cleanupError) {
@@ -1471,27 +1800,14 @@ export function buildInjectionSource({
         providerSwitch.status = "failed";
         providerSwitch.failures += 1;
         providerSwitch.lastError = String(error?.message ?? error);
-        if (targetThreadId && (!automationBindingUncertain || error?.rollbackVerified === true)) {
-          // UI/history/transport errors do not prove that a task is missing.
-          // Retain newly allocated slots too, so retries reuse the same ID.
-          try { await archiveThreadWithRetry(targetThreadId, targetProvider); }
-          catch (rollbackError) { providerSwitch.lastRollbackError = String(rollbackError?.message ?? rollbackError); }
-          try { await openThreadInCurrentWindow(sourceThreadId); } catch {}
-        } else if (targetThreadId) {
-          providerSwitch.lastRollbackError = "Scheduled task binding is not verified; target was kept available for inspection.";
-          try { await openThreadInCurrentWindow(sourceThreadId); } catch {}
-        }
-        const sourceProvider = authoritativeProviderForThread(sourceThread);
-        const observedSourceProvider = providerForThread(sourceThread);
-        if (
-          !targetVerified && sourceThread?.model &&
-          (!sourceProvider || !observedSourceProvider || sourceProvider === observedSourceProvider)
-        ) {
-          try {
-            await pause(200);
-            await restoreSourceModel(sourceThreadId, sourceThread.model);
-          } catch (restoreError) {
-            providerSwitch.lastRestoreError = String(restoreError?.message ?? restoreError);
+        // Before final commit the source has never been archived here. A
+        // presentation/read failure is not authority to hide a prepared target,
+        // navigate over a draft, or overwrite a newer manual model selection.
+        if (targetThreadId) {
+          providerSwitch.lastRollbackError = "Both slots retained; no archival or model overwrite during recovery.";
+          if (targetVerified && !automationBindingUncertain) {
+            receipts.patch(switchReceipt, { phase: "presentation_pending" });
+            providerSwitch.status = "presentation_pending";
           }
         }
         showStatus(receipts.unresolved(switchReceipt)
@@ -1502,12 +1818,45 @@ export function buildInjectionSource({
       }
     };
 
-    const runProviderSwitch = async request => {
+    const switchDispatchClaims = (${createSwitchDispatchClaims.toString()})({
+      read: () => JSON.parse(localStorage.getItem("codex-provider-switch-dispatch-v1") || "{}"),
+      write: value => localStorage.setItem("codex-provider-switch-dispatch-v1", JSON.stringify(value)),
+    });
+    const assertSwitchWindowSafe = sourceThreadId => {
+      if (!globalThis.location?.href) return; // Headless fixtures have no page ownership.
+      const selected = Array.from(document.querySelectorAll('[data-app-action-sidebar-thread-id]')).some(row =>
+        row.dataset.appActionSidebarThreadId === 'local:' + sourceThreadId && row.dataset.appActionSidebarThreadSelected === 'true');
+      if (!selected) throw new Error('Source window selection changed; delayed navigation cancelled.');
+      const draft = Array.from(document.querySelectorAll('textarea,[contenteditable="true"]')).some(element =>
+        isVisible(element) && String(element.value ?? element.innerText ?? '').trim().length > 0);
+      if (draft) throw new Error('Unsent draft retained; clear or send it before switching.');
+    };
+    const attemptProviderSwitch = async (request, control) => {
       // Serialize renderer windows too; a page-local Set cannot protect other windows.
       const execute = async () => {
-        if (activeSwitches.size) return;
+        if (!control.isCurrent()) return;
+        if (activeSwitches.size) return { wait: 'switch_in_progress' };
         Object.assign(providerFamilies, loadProviderFamilies());
-        return runProviderSwitchUnlocked(request);
+        const hint = registeredProviderForThreadId(request.sourceThreadId);
+        const source = (await sendRequest('thread/read', { threadId: request.sourceThreadId,
+          ...(hint ? { modelProvider: hint } : {}), includeTurns: false }))?.thread;
+        if (!source || source.id !== request.sourceThreadId) throw new Error('Switch source identity unavailable.');
+        if (authoritativeProviderForThread(source) !== request.provider) {
+          assertSwitchWindowSafe(request.sourceThreadId);
+          if (source.status?.type === 'active') return { wait: 'source_active' };
+          const family = providerFamilies.families[providerFamilies.threadToFamily[source.id]];
+          const targetId = family?.providers?.[request.provider];
+          if (targetId) {
+            const target = (await sendRequest('thread/read', { threadId: targetId, modelProvider: request.provider, includeTurns: false }))?.thread;
+            if (target?.status?.type === 'active') return { wait: 'target_active' };
+          }
+        }
+        if (!control.isCurrent()) return;
+        const claimed = switchDispatchClaims.claim(request);
+        if (!claimed.accepted) return;
+        if (!control.commit()) return;
+        try { return await runProviderSwitchUnlocked(request, control); }
+        finally { switchDispatchClaims.finish(claimed.token, providerSwitch.status); }
       };
       if (globalThis.navigator?.locks?.request) {
         // A brief detached receipt write holds the same lock. Do not drop a
@@ -1515,6 +1864,53 @@ export function buildInjectionSource({
         return globalThis.navigator.locks.request("codex-provider-switch-v1", execute);
       }
       return execute();
+    };
+    globalThis.__CODEX_SWITCH_FLOW__?.dispose?.();
+    globalThis.__CODEX_SWITCH_FLOW_CLEANUP__?.();
+    let waitingNotice = null;
+    const flow = (${createSwitchFlow.toString()})({
+      attempt: attemptProviderSwitch,
+      report: (status, detail) => {
+        providerSwitch.flow = { status, reason: detail.reason ?? null,
+          sourceThreadId: detail.request?.sourceThreadId ?? null,
+          model: detail.request?.model ?? null, deadline: detail.deadline ?? null };
+        if (status === 'waiting') {
+          providerSwitch.status = 'waiting_idle';
+          providerSwitch.lastRequestId = detail.request?.requestId ?? null;
+          providerSwitch.lastSourceThreadId = detail.request?.sourceThreadId ?? null;
+          providerSwitch.lastModel = detail.request?.model ?? null;
+          providerSwitch.lastProvider = detail.request?.provider ?? null;
+          const label = detail.reason === 'target_active' ? '目标任务' : '当前任务';
+          if (waitingNotice !== detail.reason) showStatus(label + '正在执行，已等待切换；继续操作会取消等待，最长等待 5 分钟。', false, true);
+          waitingNotice = detail.reason;
+        } else {
+          if (waitingNotice) document.getElementById("codex-provider-switch-status")?.remove();
+          waitingNotice = null;
+          if (status === 'cancelled' || status === 'expired') providerSwitch.status = status;
+          if (status === 'expired') showStatus('等待切换已结束，原任务保持不变；空闲后可重新选择。');
+          if (status === 'busy') showStatus('当前切换正在核验，请完成后再选择模型。');
+        }
+      },
+    });
+    const cancelDelayedSwitch = event => { if (event.isTrusted !== false) flow.cancel(); };
+    window.addEventListener('pointerdown', cancelDelayedSwitch, true);
+    window.addEventListener('keydown', cancelDelayedSwitch, true);
+    globalThis.__CODEX_SWITCH_FLOW_CLEANUP__ = () => {
+      window.removeEventListener('pointerdown', cancelDelayedSwitch, true);
+      window.removeEventListener('keydown', cancelDelayedSwitch, true);
+    };
+    globalThis.__CODEX_SWITCH_FLOW__ = flow;
+    const runProviderSwitch = async request => {
+      try { return await flow.submit(request); }
+      catch (error) {
+        providerSwitch.status = 'blocked_before_mutation';
+        providerSwitch.lastRequestId = request.requestId ?? null;
+        providerSwitch.lastSourceThreadId = request.sourceThreadId;
+        providerSwitch.lastModel = request.model;
+        providerSwitch.lastProvider = request.provider;
+        providerSwitch.lastError = String(error?.message ?? error);
+        showStatus('切换已停止，任务与草稿保持原样：' + providerSwitch.lastError, true);
+      }
     };
     const updateDetachedReceipt = work => {
       const execute = () => { Object.assign(providerFamilies, loadProviderFamilies()); return work(); };
@@ -1598,9 +1994,14 @@ export function buildInjectionSource({
       }
       if (data?.type === "codex-provider-switch-request" ||
           (data?.type === "mcp-notification" && data.method === "codex/provider-switch-request")) {
-        void runProviderSwitch(data.type === "mcp-notification"
-          ? { type: "codex-provider-switch-request", ...data.params }
-          : data);
+        const native = data.type === "mcp-notification";
+        const request = native ? { type: "codex-provider-switch-request", ...data.params } : data;
+        const selectedIds = Array.from(document.querySelectorAll('[data-app-action-sidebar-thread-id]'))
+          .filter(row => row.dataset?.appActionSidebarThreadSelected === 'true' || row.dataset?.appActionSidebarThreadActive === 'true')
+          .map(row => String(row.dataset.appActionSidebarThreadId).replace(/^local:/, ''));
+        if ((${ownsProviderSwitch.toString()})({ href: globalThis.location?.href ?? '', sourceThreadId: request.sourceThreadId, selectedIds, native })) {
+          void runProviderSwitch(request).catch(error => { providerSwitch.lastError = String(error?.message ?? error); });
+        }
       }
     };
     globalThis.__CODEX_PROVIDER_SWITCH_LISTENER__ = providerSwitchMessageListener;
@@ -1644,11 +2045,12 @@ export function buildInjectionSource({
           ];
           diagnostics.originalAvailableModels = originalAvailableModels;
           diagnostics.originalDefaultModel = candidate.value.default_model;
-          diagnostics.effectiveDefaultModel = additionalModels.includes(
-            candidate.value.default_model,
-          )
-            ? candidate.value.default_model
-            : additionalModels[0] ?? candidate.value.default_model;
+          // This config is the automatic composer default, not a task's manual
+          // selection. Do not pin an older native default merely because it is
+          // still in the catalog, or choose Astra from the catalog's ordering.
+          diagnostics.effectiveDefaultModel = (${selectAutomaticOpenAIModel.toString()})(
+            [...new Set([...catalogModels, ...additionalModels])],
+          ) ?? candidate.value.default_model;
           diagnostics.actualAddedModels = additionalModels.filter(
             (model) => !originalAvailableModels.includes(model),
           );
@@ -1681,6 +2083,7 @@ export function buildInjectionSource({
     // live page loses the only reference that can be patched and the picker
     // remains stuck in its initial waiting state until a full app restart.
     const existingStatsig = globalThis.__STATSIG__;
+    let upstreamStatsig = existingStatsig;
     const instances = new Proxy({}, {
       set(target, property, value) {
         patch(value);
@@ -1688,24 +2091,35 @@ export function buildInjectionSource({
         return true;
       },
     });
-    const base = { instances };
+    // The SDK reuses an already-defined global during cold startup. Exposing a
+    // placeholder without instance() makes its early session initialization
+    // fail before the first client can register. Supply the same lookup until
+    // the real SDK surface becomes available.
+    const base = { instances, instance: sdkKey => sdkKey
+      ? instances[sdkKey]
+      : base.firstInstance ?? Object.values(instances)[0] };
     const proxy = new Proxy(base, {
       // The live Statsig object exposes some methods, including instance,
       // as non-enumerable or prototype properties.  The hot-update path must
       // preserve that surface; copying only Object.entries would make Codex
       // lose those methods and can freeze the renderer after an injection.
       get(target, property, receiver) {
+        if (property === "instance" && typeof upstreamStatsig?.instance === "function") {
+          return upstreamStatsig.instance.bind(upstreamStatsig);
+        }
         if (Reflect.has(target, property)) {
           return Reflect.get(target, property, receiver);
         }
-        if (!existingStatsig) return undefined;
-        const value = Reflect.get(existingStatsig, property, existingStatsig);
-        return typeof value === "function" ? value.bind(existingStatsig) : value;
+        if (!upstreamStatsig) return undefined;
+        const value = Reflect.get(upstreamStatsig, property, upstreamStatsig);
+        return typeof value === "function" ? value.bind(upstreamStatsig) : value;
       },
       set(target, property, value) {
         if (property === "firstInstance") patch(value);
         if (property === "instances" && value && value !== instances) {
-          for (const client of Object.values(value)) patch(client);
+          for (const [key, client] of Object.entries(value)) instances[key] = client;
+          target.instances = instances;
+          return true;
         }
         target[property] = value;
         return true;
@@ -1719,9 +2133,19 @@ export function buildInjectionSource({
       },
       set(value) {
         if (value && value !== proxy) {
+          // Preserve prototype/non-enumerable SDK methods on late assignment,
+          // not only methods present before this hook was installed.
+          upstreamStatsig = value;
           for (const [key, item] of Object.entries(value)) {
             proxy[key] = item;
           }
+          try {
+            const client = value.instance?.();
+            if (client) {
+              patch(client);
+              if (!base.firstInstance) base.firstInstance = client;
+            }
+          } catch {}
         }
       },
     });

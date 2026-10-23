@@ -1,4 +1,32 @@
-export const APP_SERVER_PROXY_VERSION = 3;
+export const APP_SERVER_PROXY_VERSION = 9;
+
+export function isNativeHeartbeatTurn(message) {
+  return message?.method === "turn/start" && typeof message.params?.threadId === "string" &&
+    (message.params.responsesapiClientMetadata?.source === "automation_heartbeat" ||
+      /^automation_heartbeat_(scheduled|run_now)$/.test(message.params.turnTrigger ?? ""));
+}
+
+export function heartbeatAutomationId(message) {
+  if (!isNativeHeartbeatTurn(message)) throw new Error("Not a native heartbeat turn.");
+  const input = message.params.input;
+  const id = Array.isArray(input) && input[0]?.type === "text"
+    ? /^\s*<heartbeat>\s*<automation_id>([a-z0-9_-]{1,128})<\/automation_id>/i.exec(input[0].text ?? "")?.[1] : null;
+  if (!id) throw new Error("原生 heartbeat 身份不可核验，未执行或自动切换任务。");
+  return id;
+}
+
+export function assertHeartbeatBinding(message, content) {
+  const id = heartbeatAutomationId(message);
+  const value = key => {
+    const match = new RegExp(`^${key}\\s*=\\s*("[^\\r\\n]*")\\s*$`, "m").exec(content);
+    try { return match ? JSON.parse(match[1]) : null; } catch { return null; }
+  };
+  if (value("id") !== id || value("kind") !== "heartbeat" || value("status") !== "ACTIVE" ||
+      value("target_thread_id") !== message.params.threadId) {
+    throw new Error("原生 heartbeat 绑定、状态或目标已变化，未执行或自动切换任务。");
+  }
+  return id;
+}
 
 const MODEL_SELECTION_KEYS = new Set([
   "model", "reasoningEffort", "modelReasoningEffort", "effort", "thinking",
@@ -11,8 +39,10 @@ export function createAppServerRouter({
   const providerByThreadId = new Map();
   const familyProviderByThreadId = new Map();
   const selectedModelByThreadId = new Map();
+  const selectedEffortByThreadId = new Map();
+  const nativeProviderByThreadId = new Map();
   const pending = new Map();
-  const counts = { starts: 0, resumes: 0, forks: 0, switches: 0 };
+  const counts = { starts: 0, resumes: 0, forks: 0, switches: 0, heartbeats: 0 };
   const allowedProviders = new Set([defaultProvider, ...Object.values(providerByModel)]);
   const providerForModel = (model) => providerByModel[model] ?? defaultProvider;
 
@@ -73,10 +103,13 @@ export function createAppServerRouter({
       const knownProvider = threadId
         ? familyProviderByThreadId.get(threadId) ?? providerByThreadId.get(threadId)
         : null;
-      if (method === "thread/fork" && !params.model && selectedModelByThreadId.has(threadId)) {
+      // Resuming is not a model-picker action. Composer/global defaults must
+      // not overwrite this task's native selection, including its effort.
+      if ((method === "thread/resume" || (method === "thread/fork" && !params.model)) && selectedModelByThreadId.has(threadId)) {
         const inheritedModel = selectedModelByThreadId.get(threadId);
         if (!knownProvider || providerForModel(inheritedModel) === knownProvider) {
           params.model = inheritedModel;
+          if (selectedEffortByThreadId.has(threadId) && (method === "thread/resume" || params.reasoningEffort == null)) params.reasoningEffort = selectedEffortByThreadId.get(threadId);
         }
       }
       let model = typeof params.model === "string" ? params.model : "";
@@ -94,7 +127,7 @@ export function createAppServerRouter({
         providerByThreadId.set(threadId, provider);
         if (model) selectedModelByThreadId.set(threadId, model);
       }
-      if (id != null) pending.set(id, { method, model, provider, threadId });
+      if (id != null) pending.set(id, { method, model, provider, threadId, effort: params.reasoningEffort });
     }
     if (method === "thread/settings/update" && params) {
       const bypass = params.__codexProviderSwitchBypass === true;
@@ -122,16 +155,61 @@ export function createAppServerRouter({
         delete params.model;
         delete params.modelProvider;
       } else if (model && threadId) {
-        providerByThreadId.set(threadId, provider);
-        selectedModelByThreadId.set(threadId, model);
+        // Commit only after native success; a rejected picker change must not
+        // become a phantom selection for the next resume or queued turn.
+        if (id != null) pending.set(id, { method, model, provider, threadId,
+          effort: params.reasoningEffort ?? params.modelReasoningEffort ?? params.effort ?? params.thinking });
+      } else if (threadId && id != null && params.reasoningEffort != null) {
+        pending.set(id, { method, threadId, effort: params.reasoningEffort });
       }
     }
     if (["turn/start", "turn/steer", "thread/queue/add"].includes(method) && params?.threadId) {
+      const heartbeat = isNativeHeartbeatTurn(message);
+      if (heartbeat) {
+        // Heartbeats continue a bound task. A cached renderer collaboration
+        // mode is not a new manual selection and must never initiate a GUI
+        // handoff, migrate an automation, archive a slot, or lose this input.
+        const model = selectedModelByThreadId.get(params.threadId);
+        const provider = familyProviderByThreadId.get(params.threadId) ?? providerByThreadId.get(params.threadId);
+        const nativeProvider = nativeProviderByThreadId.get(params.threadId);
+        if (!model || !provider || providerForModel(model) !== provider ||
+            (nativeProvider && nativeProvider !== provider)) {
+          return { reply: { id, error: { code: -32602,
+            message: "定时目标的原生模型与供应商无法一致核验；未执行，未切换、迁移或归档任务。"
+          } }, notifications };
+        }
+        params.model = model;
+        params.effort = selectedEffortByThreadId.get(params.threadId) ?? null;
+        if (params.collaborationMode?.settings) params.collaborationMode = {
+          ...params.collaborationMode,
+          settings: { ...params.collaborationMode.settings, model, reasoning_effort: params.effort },
+        };
+        counts.heartbeats++;
+      }
+      // A stale full composer snapshot can carry Astra after the user picked
+      // Sol. Selecting Astra through native settings succeeds and records it;
+      // merely forwarding a default/snapshot is not an authorized upgrade.
+      const selectedModel = selectedModelByThreadId.get(params.threadId);
+      if (selectedModel && selectedModel !== "gpt-6-astra" && providerForModel(selectedModel) === defaultProvider) {
+        const staleAstra = params.model === "gpt-6-astra" || params.collaborationMode?.settings?.model === "gpt-6-astra";
+        if (staleAstra) {
+          params.model = selectedModel;
+          if (selectedEffortByThreadId.has(params.threadId)) params.effort = selectedEffortByThreadId.get(params.threadId);
+          if (params.collaborationMode?.settings) {
+            params.collaborationMode = { ...params.collaborationMode, settings: {
+              ...params.collaborationMode.settings, model: selectedModel,
+              ...(selectedEffortByThreadId.has(params.threadId) ? { reasoning_effort: selectedEffortByThreadId.get(params.threadId) } : {}),
+            } };
+          }
+        }
+      }
       // Schedulers and full composer snapshots can supply a model directly on
       // turn/start, bypassing thread/settings/update. Never send GPT to a GLM
       // slot (or vice versa), and never replay user work after an uncertain call.
       const sourceProvider = familyProviderByThreadId.get(params.threadId) ?? providerByThreadId.get(params.threadId);
-      const model = params.model ?? params.collaborationMode?.settings?.model ?? selectedModelByThreadId.get(params.threadId);
+      // The native protocol gives collaborationMode priority over top-level
+      // model. Validate the same effective model that native will execute.
+      const model = params.collaborationMode?.settings?.model ?? params.model ?? selectedModelByThreadId.get(params.threadId);
       if (sourceProvider && model && providerForModel(model) !== sourceProvider) {
         counts.switches++;
         notifications.push({ method: "codex/provider-switch-request", params: {
@@ -150,7 +228,8 @@ export function createAppServerRouter({
         model: params.model ?? selectedModelByThreadId.get(params.threadId) ?? null,
         params: method === "turn/start" && JSON.stringify(params).length <= 65_536
           ? { ...params } : { threadId: params.threadId },
-        recovery: recovery || method !== "turn/start",
+        recovery: recovery || heartbeat || method !== "turn/start",
+        heartbeat,
       } });
     }
     return { forward: message, notifications };
@@ -169,8 +248,17 @@ export function createAppServerRouter({
     const provider = familyProviderByThreadId.get(threadId) || record.provider ||
       thread?.modelProvider || (model ? providerForModel(model) : "");
     if (provider) providerByThreadId.set(threadId, provider);
+    if (thread?.modelProvider) nativeProviderByThreadId.set(threadId, thread.modelProvider);
     if (model) selectedModelByThreadId.set(threadId, model);
+    const effort = record.effort ?? thread?.reasoningEffort;
+    if (effort != null || (record.method === "thread/read" && Object.hasOwn(thread ?? {}, "reasoningEffort"))) selectedEffortByThreadId.set(threadId, effort ?? null);
   }
 
-  return { route, observe, providerForModel };
+  // The first resume after proxy restart must hydrate from native persisted
+  // settings rather than guess from a global default or a rollout's old turn.
+  const needsResumeHydration = message => message?.method === "thread/resume" &&
+    typeof message.params?.threadId === "string" && Boolean(message.params.threadId) &&
+    !selectedModelByThreadId.has(message.params.threadId);
+
+  return { route, observe, providerForModel, needsResumeHydration };
 }

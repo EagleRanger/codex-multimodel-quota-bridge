@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$PacketDirectory,
     [ValidateSet('run', 'inspect')][string]$Action = 'run'
 )

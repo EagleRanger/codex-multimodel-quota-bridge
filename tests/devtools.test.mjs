@@ -5,6 +5,13 @@ import {
   selectCodexTaskPage,
 } from "../vendor/codex-model-picker/src/devtools.mjs";
 import { createCdpClient } from "../vendor/codex-model-picker/src/cdp-client.mjs";
+import { selectAutomaticOpenAIModel } from "../vendor/codex-model-picker/src/injection-source.mjs";
+
+test("automatic OpenAI fallback prefers 6.1 Sol and never chooses Astra", () => {
+  assert.equal(selectAutomaticOpenAIModel(["gpt-6-astra", "gpt-6-sol", "gpt-6.1-sol"]), "gpt-6.1-sol");
+  assert.equal(selectAutomaticOpenAIModel(["gpt-6-astra", "gpt-6-luna"]), "gpt-6-luna");
+  assert.equal(selectAutomaticOpenAIModel(["gpt-6-astra"]), null);
+});
 
 test("renderer injection selects the active Codex task page before overlays", () => {
   const selected = selectCodexTaskPage([

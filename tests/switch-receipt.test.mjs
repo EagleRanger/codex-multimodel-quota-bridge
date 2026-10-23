@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import { createSwitchReceipts, assertPairIdentity } from '../vendor/codex-model-picker/src/switch-receipt.mjs';
 
 const intent = { sourceThreadId: 'a', provider: 'zai', model: 'glm-5.3-flash', fingerprint: 'hash' };
+test('an uncertain context compaction survives restart and blocks a new handoff intent', () => {
+  const f = fixture(); const receipt = f.journal.begin('f', intent);
+  f.journal.patch(receipt, { contextRepair: { status: 'unknown', threadId: 'b' } });
+  const restarted = createSwitchReceipts({ registry: JSON.parse(f.persisted), save() {} });
+  assert.throws(() => restarted.begin('f', { ...intent, fingerprint: 'new' }), /context repair/);
+  assert.throws(() => restarted.begin('f', { ...intent, model: 'glm-5.3' }), /context repair/);
+  assert.equal(restarted.begin('f', intent).contextRepair.status, 'unknown');
+});
 function fixture() {
   const registry = { threadToFamily: { a: 'f' }, families: { f: { providers: { openai: 'a' } } } };
   let persisted;

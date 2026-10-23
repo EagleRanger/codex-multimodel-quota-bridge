@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createCdpClient } from "./cdp-client.mjs";
 import { fetchDevToolsTargets, selectCodexAppPages } from "./devtools.mjs";
 import { buildInjectionSource, HOOK_VERSION } from "./injection-source.mjs";
+import { createKeeperOutageTracker } from "./keeper-lifecycle.mjs";
 
 const port = Number(process.argv[2]);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid renderer debug port");
@@ -17,14 +18,15 @@ const additionalModels = models.filter((model) => !model.hidden).map((model) => 
 if (!catalogModels.length || !additionalModels.length) throw new Error("Renderer hook keeper requires a nonempty model catalog");
 const source = buildInjectionSource({ catalogModels, additionalModels });
 const clients = new Map();
-let noTargetsSince = null;
+const outage = createKeeperOutageTracker();
+let lastFailureLogAt = 0;
 let hasPublished = false;
 
 async function log(message) {
   await appendFile(logPath, `[${new Date().toISOString()}] ${message}\n`, "utf8").catch(() => {});
 }
 async function publish(status) {
-  await writeFile(statePath, JSON.stringify({ pid: process.pid, port, hookVersion: HOOK_VERSION, status, checkedAt: new Date().toISOString() }), "utf8");
+  await writeFile(statePath, JSON.stringify({ pid: process.pid, port: status === "stopped" ? null : port, hookVersion: HOOK_VERSION, status, checkedAt: new Date().toISOString() }), "utf8");
   hasPublished = true;
 }
 
@@ -57,10 +59,8 @@ while (true) {
   try {
     const targets = selectCodexAppPages(await fetchDevToolsTargets(port, { timeoutMs: 1200 }));
     if (!targets.length) {
-      noTargetsSince ??= Date.now();
-      if (Date.now() - noTargetsSince > 60_000) break;
+      if (outage.unreachable()) break;
     } else {
-      noTargetsSince = null;
       const ids = new Set(targets.map((target) => target.id));
       for (const [id, entry] of clients) {
         if (!ids.has(id)) { entry.client.close(); clients.delete(id); }
@@ -74,9 +74,15 @@ while (true) {
         if (!clients.has(target.id)) await attach(target);
       }
       await publish("attached");
+      outage.healthy();
+      lastFailureLogAt = 0;
     }
   } catch (error) {
-    await log(`Keeper scan failed: ${String(error?.message ?? error)}`);
+    if (!lastFailureLogAt || Date.now() - lastFailureLogAt >= 15_000) {
+      await log(`Keeper scan failed: ${String(error?.message ?? error)}`);
+      lastFailureLogAt = Date.now();
+    }
+    if (outage.unreachable()) break;
   }
   await new Promise((resolve) => setTimeout(resolve, 1500));
 }

@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import {
   buildInjectionSource,
+  HOOK_VERSION,
   shouldHideRetiredModelLabel,
 } from "../vendor/codex-model-picker/src/injection-source.mjs";
 
@@ -16,15 +17,19 @@ test("retired GLM aliases are hidden while current GLM models stay visible", () 
   assert.equal(shouldHideRetiredModelLabel("GPT-5.5", catalog), false);
 });
 
-function installFixture({ sourceProvider, sourceModel, targetProvider, targetModel, targetInitiallyHidden = false, prepaired = false, omitReadProvider = false, omitInitialPairedMetadata = false, turnsResponseShape = "data", projectLoopStatus = "loaded", sourceReadProvider = sourceProvider, sourceReadModel = sourceModel, targetHistoryUnmaterialized = false, dropPairedResume = false, sourceHistoryError = false, automations = [], failAutomationUpdate = false, dropMutation = null, storage = null, targetCwd = "C:\\project", nativeTargetProvider = targetProvider, busyReceiptLock = false }) {
+function installFixture({ sourceProvider, sourceModel, targetProvider, targetModel, targetInitiallyHidden = false, prepaired = false, omitReadProvider = false, omitInitialPairedMetadata = false, turnsResponseShape = "data", projectLoopStatus = "loaded", sourceReadProvider = sourceProvider, sourceReadModel = sourceModel, targetHistoryUnmaterialized = false, dropPairedResume = false, sourceHistoryError = false, automations = [], failAutomationUpdate = false, dropMutation = null, storage = null, targetCwd = "C:\\project", nativeTargetProvider = targetProvider, busyReceiptLock = false, contextMismatch = false, contextReadError = false, compactFails = false, failTargetOpen = false, failRollbackUnarchive = false, sourceActive = false, targetActive = false, interactOnTargetOpen = false, startTargetOnOpen = false, startSourceOnOpen = false, changeProviderOnOpen = false }) {
   const listeners = new Map();
   const requests = [];
+  const archived = new Set();
+  let busySource = sourceActive;
+  let busyTarget = targetActive;
+  let contextRepaired = false;
   const nativeRequests = [];
   const events = [];
   const automationRows = automations.map(item => ({ ...item }));
   let targetOpens = 0;
   let listExpansions = 0;
-  let targetVisible = !targetInitiallyHidden;
+  let targetVisible = !targetInitiallyHidden && !failTargetOpen;
   let targetReads = 0;
   let targetMaterialized = !targetHistoryUnmaterialized;
   const emit = (type, data) => {
@@ -63,15 +68,17 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
       if (dropPairedResume && method === "thread/resume" && params.threadId === "target-thread") return;
       if (method === dropMutation) return;
       let result = {};
+      if (method === 'thread/archive') archived.add(params.threadId);
+      if (method === 'thread/unarchive') archived.delete(params.threadId);
       if (method === "thread/read" && params.threadId === "source-thread") {
-        result = { thread: { id: "source-thread", name: "Source", cwd: "C:\\project", ...(omitReadProvider ? {} : { modelProvider: sourceReadProvider }), model: sourceReadModel } };
+        result = { thread: { id: "source-thread", name: "Source", status: { type: busySource ? "active" : "idle" }, path: archived.has("source-thread") ? "/archived_sessions/source.jsonl" : "/sessions/source.jsonl", cwd: "C:\\project", ...(omitReadProvider ? {} : { modelProvider: sourceReadProvider }), model: sourceReadModel } };
       }
       if (method === "thread/read" && params.threadId === "target-thread") {
         targetReads += 1;
-        result = { thread: omitInitialPairedMetadata && targetReads === 1 ? { id: "target-thread" } : targetThread };
+        result = { thread: omitInitialPairedMetadata && targetReads === 1 ? { id: "target-thread" } : { ...targetThread, status: { type: busyTarget ? "active" : "notLoaded" }, path: archived.has("target-thread") ? "/archived_sessions/target.jsonl" : "/sessions/target.jsonl" } };
       }
       if (method === "thread/start") {
-        result = { thread: targetThread };
+        result = { thread: { ...targetThread, status: { type: busyTarget ? "active" : "notLoaded" }, path: archived.has("target-thread") ? "/archived_sessions/target.jsonl" : "/sessions/target.jsonl" } };
       }
       if (method === "turn/start" && params.threadId === "target-thread") {
         targetMaterialized = true;
@@ -80,9 +87,10 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
       if (method === "thread/resume") {
         result = params.threadId === "source-thread"
           ? { thread: { id: "source-thread", modelProvider: sourceProvider, model: sourceModel } }
-          : { thread: targetThread };
+          : { thread: { ...targetThread, status: { type: busyTarget ? "active" : "notLoaded" }, path: archived.has("target-thread") ? "/archived_sessions/target.jsonl" : "/sessions/target.jsonl" } };
       }
       let error = sourceHistoryError && method === "thread/turns/list" && params.threadId === "source-thread" ? { message: "history unavailable" } : null;
+      if (failRollbackUnarchive && method === 'thread/unarchive' && params.threadId === 'source-thread') error = { message: 'source recovery unavailable' };
       if (method === "thread/turns/list" && params.threadId === "target-thread" && !targetMaterialized) {
         error = { message: "thread target-thread is not materialized yet; thread/turns/list is unavailable before first user message" };
       } else if (method === "thread/turns/list") {
@@ -94,6 +102,16 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
           ? { status: "loaded", source: ".project-reasoning/STATE.md", truncated: false, content: "# 当前状态\\n- 只承接未完成项。" }
           : { status: projectLoopStatus, reason: "fixture" };
       }
+      if (method === "codex/model-context/read") {
+        result = contextRepaired ? { status: 'compatible', basis: 'native_compaction', compactedAt: new Date().toISOString() }
+          : contextMismatch ? { status: 'needs_native_compaction', previousModel: 'gpt-6-sol' } : { status: 'compatible', basis: 'turn_context' };
+        if (contextReadError) error = { message: 'context read unavailable' };
+      }
+      if (method === 'thread/compact/start') setTimeout(() => {
+        emit('message', { data: { type: 'mcp-notification', method: 'turn/started', params: { threadId: params.threadId, turn: { id: 'compact-turn' } } } });
+        contextRepaired = !compactFails;
+        emit('message', { data: { type: 'mcp-notification', method: 'turn/completed', params: { threadId: params.threadId, turn: { id: 'compact-turn', status: compactFails ? 'failed' : 'completed', items: [{ type: 'contextCompaction' }] } } } });
+      }, 15);
       setTimeout(() => {
         emit("message", { data: { type: "mcp-response", message: error ? { id, error } : { id, result } } });
       }, 0);
@@ -107,7 +125,12 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
     },
     click() {
       targetOpens += 1;
+      sourceRow.dataset.appActionSidebarThreadSelected = "false";
       this.dataset.appActionSidebarThreadSelected = "true";
+      if (interactOnTargetOpen) { composer.innerText = 'user draft in the ready target'; emit('keydown', { isTrusted: true }); }
+      if (startTargetOnOpen) busyTarget = true;
+      if (startSourceOnOpen) busySource = true;
+      if (changeProviderOnOpen) targetThread.modelProvider = 'unexpected-provider';
     },
   };
   const sourceRow = { dataset: { appActionSidebarThreadId: 'local:source-thread', appActionSidebarThreadSelected: 'false' }, click() { this.dataset.appActionSidebarThreadSelected = 'true'; } };
@@ -115,7 +138,7 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
     textContent: "展开显示",
     click() {
       listExpansions += 1;
-      targetVisible = true;
+      targetVisible = !failTargetOpen;
     },
   };
   const body = { appendChild() {} };
@@ -130,7 +153,7 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
     querySelectorAll(selector) {
       if (selector.includes("!=")) throw new Error("Invalid CSS selector");
       if (selector === '[data-app-action-sidebar-thread-id]') return targetVisible ? [sourceRow, targetRow] : [sourceRow];
-      if (selector.includes('textarea:not([disabled])')) return [composer];
+      if (selector.includes('textarea:not([disabled])') || selector === 'textarea,[contenteditable="true"]') return [composer];
       if (selector === "button") return [showMoreButton];
       return [];
     },
@@ -145,6 +168,7 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
       current.push(listener);
       listeners.set(type, current);
     },
+    removeEventListener(type, listener) { listeners.set(type, (listeners.get(type) ?? []).filter(fn => fn !== listener)); },
     getComputedStyle() { return { visibility: "visible", display: "block" }; },
   };
   const stored = storage ?? new Map();
@@ -194,6 +218,11 @@ function installFixture({ sourceProvider, sourceModel, targetProvider, targetMod
         },
       });
     },
+    setSourceActive(value) { busySource = value; },
+    setTargetActive(value) { busyTarget = value; },
+    selectSource() { sourceRow.dataset.appActionSidebarThreadSelected = 'true'; },
+    setDraft(value) { composer.innerText = value; },
+    interact() { emit("pointerdown", { isTrusted: true }); },
     get targetOpens() { return targetOpens; },
     get listExpansions() { return listExpansions; },
   };
@@ -208,6 +237,127 @@ test("capacity recovery never creates a missing provider slot", async () => {
 });
 
 const receiptFixture = { sourceProvider: 'openai', sourceModel: 'gpt-6-sol', targetProvider: 'zai', targetModel: 'glm-5.3-flash' };
+
+test('typing into the ready target does not cancel source cleanup or disturb the draft', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,interactOnTargetOpen:true});
+  f.emitSwitch();await new Promise(r=>setTimeout(r,900));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  assert.equal(f.requests.filter(r=>r.method==='thread/archive'&&r.params.threadId==='source-thread').length,1);
+  assert.equal(f.requests.some(r=>['thread/start','turn/start','turn/interrupt'].includes(r.method)),false);
+  const saved=JSON.parse(f.stored.get('codex-provider-thread-families-v1')).families['source-thread'].switchReceipt;
+  assert.equal(saved.uiVerified,true);assert.equal(saved.phase,'committed');
+  // Draft preservation is observable through the same guard used by switches.
+  f.context.location={href:'app://-/index.html'};
+  f.selectSource();f.emitSwitch();await new Promise(r=>setTimeout(r,70));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'blocked_before_mutation');
+});
+
+test('a user-started target turn may keep running while its idle source is archived', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,startTargetOnOpen:true});
+  f.emitSwitch();await new Promise(r=>setTimeout(r,900));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  assert.equal(f.requests.filter(r=>r.method==='thread/archive'&&r.params.threadId==='source-thread').length,1);
+  assert.equal(f.requests.some(r=>r.method==='turn/interrupt'||(r.method==='thread/archive'&&r.params.threadId==='target-thread')),false);
+});
+
+test('source activity appearing after presentation still blocks archival', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,startSourceOnOpen:true});
+  f.emitSwitch();await new Promise(r=>setTimeout(r,900));
+  assert.notEqual(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  assert.equal(f.requests.some(r=>r.method==='thread/archive'),false);
+});
+
+test('target provider drift after presentation cannot authorize source archival', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,changeProviderOnOpen:true});
+  f.emitSwitch();await new Promise(r=>setTimeout(r,900));
+  assert.notEqual(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  assert.equal(f.requests.some(r=>r.method==='thread/archive'),false);
+});
+
+test('cold startup exposes SDK instance lookup before its first client registers', () => {
+  const f = installFixture({ ...receiptFixture });
+  const sdkGlobal = f.context.__STATSIG__;
+  assert.equal(typeof sdkGlobal.instance, 'function');
+  assert.equal(sdkGlobal.instance(), undefined);
+  const client = {};
+  sdkGlobal.instances.sdk = client;
+  sdkGlobal.firstInstance = client;
+  assert.equal(sdkGlobal.instance(), client);
+  assert.equal(sdkGlobal.instance('sdk'), client);
+  assert.equal(client.__codexModelPickerPatchVersion, HOOK_VERSION);
+});
+
+test('late non-enumerable SDK methods and later instance-map insertions survive interception', () => {
+  const f = installFixture({ ...receiptFixture });
+  const client = {};
+  const sdk = { tag: 'native', instances: {} };
+  Object.defineProperty(sdk, 'instance', { value() { assert.equal(this.tag, 'native'); return client; } });
+  f.context.__STATSIG__ = sdk;
+  assert.equal(f.context.__STATSIG__.instance(), client);
+  assert.equal(client.__codexModelPickerPatchVersion, HOOK_VERSION);
+  f.context.__STATSIG__.instances.late = client;
+  assert.equal(client.__codexModelPickerPatchVersion, HOOK_VERSION);
+});
+
+test('automatic composer default upgrades old Sol even when it remains selectable', () => {
+  const f = installFixture({ sourceProvider: 'openai', sourceModel: 'gpt-6-sol', targetProvider: 'openai', targetModel: 'gpt-6.1-sol' });
+  const client = {};
+  f.context.__STATSIG__ = { firstInstance: client };
+  const config = { name: 'picker', value: { use_hidden_models: false, available_models: ['gpt-6-sol'], default_model: 'gpt-6-sol' } };
+  const result = client.overrideAdapter.getDynamicConfigOverride(config);
+  assert.equal(result.value.default_model, 'gpt-6.1-sol');
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.effectiveDefaultModel, 'gpt-6.1-sol');
+  assert.equal(f.requests.length, 0, 'default evaluation must not rewrite any task');
+});
+
+test('automatic composer default never follows an Astra-first additions list', () => {
+  const f = installFixture({ sourceProvider: 'openai', sourceModel: 'gpt-6.1-sol', targetProvider: 'openai', targetModel: 'gpt-6-astra' });
+  const client = {};
+  f.context.__STATSIG__ = { firstInstance: client };
+  const result = client.overrideAdapter.getDynamicConfigOverride({ name: 'picker', value: { use_hidden_models: false, available_models: ['gpt-5.4'], default_model: 'gpt-5.4' } });
+  assert.equal(result.value.default_model, 'gpt-6.1-sol');
+  assert.equal(f.requests.length, 0);
+});
+
+test('explicit selection of old Sol is preserved rather than upgraded as a default', async () => {
+  const f = installFixture({ sourceProvider: 'openai', sourceModel: 'gpt-6.1-sol', targetProvider: 'openai', targetModel: 'gpt-6-sol' });
+  f.emitSwitch({ reasoningEffort: 'medium' });
+  await new Promise(r => setTimeout(r, 100));
+  const update = f.requests.find(r => r.method === 'thread/settings/update');
+  assert.equal(update.params.model, 'gpt-6-sol');
+  assert.equal(update.params.reasoningEffort, 'medium');
+});
+test('navigation failure preserves both slots and stops before automation migration', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,failTargetOpen:true});f.emitSwitch();
+  await new Promise(r=>setTimeout(r,5700));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'presentation_pending');
+  assert.equal(f.requests.some(r=>r.method==='thread/archive'),false);
+  assert.equal(f.nativeRequests.some(r=>r.action==='automation-update'),false);
+  assert.equal(f.requests.some(r=>r.method==='thread/settings/update'&&r.params.threadId==='source-thread'),false);
+  assert.equal(JSON.parse(f.stored.get('codex-provider-thread-families-v1')).families['source-thread'].switchReceipt.phase,'presentation_pending');
+});
+test('a native broadcast is ignored by the empty detached window', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true});
+  f.context.location={href:'app://-/detached-window.html?initialRoute=%2Fdetached-window'};
+  f.emitNative({type:'mcp-notification',method:'codex/provider-switch-request',params:{sourceThreadId:'source-thread',provider:'zai',model:'glm-5.3-flash',requestedAt:'duplicate-broadcast'}});
+  await new Promise(r=>setTimeout(r,80));
+  assert.equal(f.requests.some(r=>['thread/resume','thread/inject_items','thread/archive'].includes(r.method)),false);
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.attempts,0);
+});
+
+test('a completed native broadcast is not rerun by another task window', async () => {
+  const first=installFixture({...receiptFixture,prepaired:true});
+  const request={requestId:'single-native-selection'};
+  first.emitSwitch(null,request);
+  await new Promise(r=>setTimeout(r,700));
+  assert.equal(first.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  const second=installFixture({...receiptFixture,prepaired:true,storage:first.stored});
+  second.emitSwitch(null,request);
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(second.requests.some(r=>['thread/resume','thread/inject_items','thread/archive'].includes(r.method)),false);
+  assert.equal(second.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.attempts,0);
+});
+
 test('lost create acknowledgement cannot create another task after renderer restart; late ack recovers the slot', async () => {
   const f = installFixture({ ...receiptFixture, dropMutation: 'thread/start' });
   f.emitSwitch();
@@ -274,6 +424,25 @@ test("capacity recovery requires a loaded Loop before touching a paired task", a
   assert.equal(f.requests.some(r => ['thread/start','turn/start','thread/unarchive','thread/archive'].includes(r.method)), false);
 });
 
+test('provider reuse compacts mismatched context before handoff, binding migration and archive', async () => {
+  const f = installFixture({ sourceProvider: 'openai', sourceModel: 'gpt-6.1-sol', targetProvider: 'zai', targetModel: 'glm-5.3-flash', prepaired: true, contextMismatch: true });
+  f.emitSwitch(); await new Promise(resolve => setTimeout(resolve, 1200));
+  const methods = f.requests.map(r => r.method);
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status, 'completed');
+  assert.equal(methods.filter(m => m === 'thread/compact/start').length, 1);
+  assert.ok(methods.indexOf('thread/compact/start') < methods.indexOf('thread/inject_items'));
+  assert.ok(methods.lastIndexOf('codex/model-context/read') < methods.indexOf('thread/archive'));
+  assert.equal(methods.includes('turn/start'), false);
+});
+test('failed context compaction preserves both entrances and blocks injection, automation migration and archive', async () => {
+  const f = installFixture({ sourceProvider: 'openai', sourceModel: 'gpt-6.1-sol', targetProvider: 'zai', targetModel: 'glm-5.3-flash', prepaired: true, contextMismatch: true, compactFails: true });
+  f.emitSwitch(); await new Promise(resolve => setTimeout(resolve, 750));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status, 'failed');
+  assert.equal(f.requests.some(r => ['thread/inject_items', 'thread/start', 'thread/archive', 'turn/start'].includes(r.method)), false);
+  assert.equal(f.events.includes('automation-update'), false);
+  f.emitSwitch(); await new Promise(resolve => setTimeout(resolve, 750));
+  assert.equal(f.requests.filter(r => r.method === 'thread/compact/start').length, 1);
+});
 test("same-provider model changes stay in the existing task", async () => {
   const fixture = installFixture({
     sourceProvider: "openai",
@@ -286,11 +455,14 @@ test("same-provider model changes stay in the existing task", async () => {
     model: "gpt-5.6-sol",
     reasoningEffort: "high",
   });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  const sameProviderDeadline = Date.now() + 2000;
+  while (fixture.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status !== 'same_provider' && Date.now() < sameProviderDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
   assert.equal(fixture.targetOpens, 0);
   assert.deepEqual(
     fixture.requests.map((request) => request.method).filter((method) => method !== "codex/provider-families/sync"),
-    ["thread/read", "thread/settings/update"],
+    ["thread/read", "thread/read", "thread/settings/update", "codex/model-context/read"],
   );
   assert.equal(
     fixture.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,
@@ -330,7 +502,7 @@ test("cross-provider model changes leave the target input-ready after bounded ha
   assert.equal(fixture.listExpansions, 1);
   assert.deepEqual(
     fixture.requests.map((request) => request.method).filter((method) => method !== "codex/provider-families/sync"),
-    ["thread/read", "codex/project-loop/read", "thread/turns/list", "thread/start", "thread/read", "thread/turns/list", "thread/name/set", "thread/read", "thread/read", "thread/archive"],
+    ["thread/read", "thread/read", "codex/project-loop/read", "thread/turns/list", "thread/start", "thread/read", "thread/turns/list", "thread/name/set", "thread/read", "thread/read", "thread/read", "thread/read", "thread/read", "thread/read", "thread/archive", "thread/read"],
   );
   const start = fixture.requests.find((request) => request.method === "thread/start");
   const sourceTurns = fixture.requests.find((request) =>
@@ -357,6 +529,7 @@ test("cross-provider model changes leave the target input-ready after bounded ha
     targetSelectedInCurrentWindow: true,
     targetComposerEditable: true,
     projectLoopStatus: "loaded",
+    modelContext: { status: "compatible", basis: "new_task" },
     sourceArchived: true,
     modelReply: "unverified",
     semanticHandoff: "unverified",
@@ -417,11 +590,25 @@ test("a new paired task is materialized before it is opened or the source is arc
   const status = fixture.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch;
   assert.equal(status.status, "completed");
   assert.equal(status.lastAcceptance.targetHistory, "materialized");
+  assert.equal(fixture.requests.find(request => request.method === 'thread/settings/update').params.effort, 'high');
   assert.equal(status.lastAcceptance.sourceArchived, true);
   const methods = fixture.requests.map((request) => request.method);
   assert.equal(methods.includes("turn/start"), true);
   assert.ok(methods.indexOf("turn/start") < methods.indexOf("thread/archive"));
   assert.equal(fixture.targetOpens, 1);
+});
+
+test('lost initialization response preserves both slots and retry does not replay it', async () => {
+  const fixture = installFixture({ sourceProvider: 'zai', sourceModel: 'glm-5.3-flash', targetProvider: 'openai', targetModel: 'gpt-6.1-sol', targetHistoryUnmaterialized: true, dropMutation: 'turn/start' });
+  fixture.emitSwitch();
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(fixture.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status, 'failed');
+  assert.equal(fixture.requests.some(request => request.method === 'thread/archive'), false);
+  fixture.emitSwitch();
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(fixture.requests.filter(request => request.method === 'thread/start').length, 1);
+  assert.equal(fixture.requests.filter(request => request.method === 'turn/start').length, 1);
+  assert.equal(fixture.requests.some(request => request.method === 'thread/archive'), false);
 });
 
 test("cross-provider changes reuse and unarchive the existing provider-paired task", async () => {
@@ -437,7 +624,7 @@ test("cross-provider changes reuse and unarchive the existing provider-paired ta
   assert.equal(fixture.targetOpens, 1);
   assert.deepEqual(
     fixture.requests.map((request) => request.method).filter((method) => method !== "codex/provider-families/sync"),
-    ["thread/read", "codex/project-loop/read", "thread/turns/list", "thread/read", "thread/unarchive", "thread/resume", "thread/settings/update", "thread/inject_items", "thread/read", "thread/turns/list", "thread/name/set", "thread/read", "thread/read", "thread/archive"],
+    ["thread/read", "thread/read", "thread/read", "codex/project-loop/read", "thread/turns/list", "thread/read", "thread/unarchive", "thread/resume", "thread/settings/update", "codex/model-context/read", "thread/inject_items", "thread/read", "thread/turns/list", "thread/name/set", "thread/read", "thread/read", "thread/read", "thread/read", "thread/read", "thread/read", "thread/archive", "thread/read"],
   );
   assert.equal(fixture.requests.some((request) => request.method === "thread/start"), false);
   const resume = fixture.requests.find((request) => request.method === "thread/resume");
@@ -469,7 +656,7 @@ test("a resume timeout preserves the provider slot and retries never create a du
     assert.equal(family.threadToFamily["target-thread"], "source-thread");
   }
   assert.equal(fixture.requests.some(r => r.method === "thread/start" || r.method === "turn/start"), false);
-  assert.deepEqual(fixture.requests.filter(r => r.method === "thread/archive").map(r => r.params.threadId), ["target-thread", "target-thread"]);
+  assert.deepEqual(fixture.requests.filter(r => r.method === "thread/archive").map(r => r.params.threadId), []);
 });
 
 test("paired tasks are reused when Codex omits modelProvider from an unloaded thread", async () => {
@@ -586,4 +773,40 @@ test("handoff records an unavailable project Loop instead of claiming it was rea
   await new Promise(r => setTimeout(r, 900));
   assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status, 'completed');
   assert.equal(f.requests.filter(r => r.method === 'thread/inject_items').length, 1);
+});
+
+for (const busy of ['source', 'target']) test(busy + ' active waits without mutation, then commits once idle', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,sourceActive:busy==='source',targetActive:busy==='target'});
+  f.emitSwitch(); f.emitSwitch();
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'waiting_idle');
+  assert.equal(f.requests.some(r=>!['thread/read','codex/provider-families/sync'].includes(r.method)),false);
+  f.setSourceActive(false); f.setTargetActive(false);
+  await new Promise(r=>setTimeout(r,2000));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'completed');
+  assert.equal(f.requests.filter(r=>r.method==='thread/inject_items').length,1);
+  assert.equal(f.requests.filter(r=>r.method==='thread/archive').length,1);
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.failures,0);
+});
+test('manual interaction cancels waiting intent with no later model write', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true,sourceActive:true});f.emitSwitch();
+  await new Promise(r=>setTimeout(r,100)); f.interact(); f.setSourceActive(false);
+  await new Promise(r=>setTimeout(r,1700));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'cancelled');
+  assert.equal(f.requests.some(r=>!['thread/read','codex/provider-families/sync'].includes(r.method)),false);
+});
+
+test('real page draft blocks cross-provider mutation and preserves manual input', async () => {
+  const f=installFixture({...receiptFixture,prepaired:true});
+  f.context.location={href:'app://-/index.html'};f.selectSource();f.setDraft('unsent');f.emitSwitch();
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'blocked_before_mutation');
+  assert.equal(f.requests.some(r=>!['thread/read','codex/provider-families/sync'].includes(r.method)),false);
+});
+test('same-provider settings remain usable with a draft', async () => {
+  const f=installFixture({...receiptFixture,targetProvider:'openai',targetModel:'gpt-6.1-sol'});
+  f.context.location={href:'app://-/index.html'};f.selectSource();f.setDraft('unsent');f.emitSwitch();
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(f.context.__CODEX_MODEL_PICKER_OVERRIDE__.providerSwitch.status,'same_provider');
+  assert.equal(f.requests.some(r=>r.method==='thread/archive'),false);
 });

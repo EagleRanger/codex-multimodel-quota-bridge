@@ -221,8 +221,8 @@ test("provider router reads only the source project's fixed Loop state path", as
 });
 
 test("provider router resolves a named execution task to its exact project Loop root", async () => {
-  const genericCwd = "C:\\Users\\Example\\Documents\\Automation";
-  const projectRoot = "C:\\Users\\Example\\Documents\\Automation\\example_project";
+  const genericCwd = "C:\\Users\\Administrator\\Documents\\自动化";
+  const projectRoot = "C:\\Users\\Administrator\\Documents\\自动化\\tianzheng_cad_automation";
   const { loopReads, event, handler } = installRouter(
     {},
     null,
@@ -239,8 +239,8 @@ test("provider router resolves a named execution task to its exact project Loop 
 });
 
 test("provider router can map a historical workspace root to its canonical project Loop without a title rule", async () => {
-  const historicalRoot = "C:\\Users\\Example\\Documents\\HistoricalFramework";
-  const canonicalRoot = "C:\\Users\\Example\\Documents\\Framework";
+  const historicalRoot = "C:\\Users\\Administrator\\Documents\\skill构建";
+  const canonicalRoot = "C:\\Users\\Administrator\\Documents\\框架搭建";
   const { loopReads, event, handler } = installRouter(
     {},
     null,
