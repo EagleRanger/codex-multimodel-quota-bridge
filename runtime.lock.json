@@ -1,0 +1,728 @@
+{
+  "schema_version": 1,
+  "runtime_id": "v2.3.0-be1c6ea103b9",
+  "source_repository": "https://github.com/EagleRanger/codex-multimodel-quota-bridge",
+  "source_base_commit": "6b83d9f82367f06d4487edf04c0d04c6bcc6bb23",
+  "source_version": "0.1.0+codex.20261025160000",
+  "runtime_release": "v2.3.0",
+  "archive_path": "dependencies/codex-shared-runtime-v2.3.0-20261025.zip",
+  "archive_sha256": "BE1C6EA103B9295B03C9C02809E9374577884D687A5D88E603AA0CDE42F865C3",
+  "archive_bytes": 990123,
+  "files": [
+    {
+      "path": ".codex-plugin/plugin.json",
+      "bytes": 1596,
+      "sha256": "4A42F88D7F2AD337EC13819DF57DE638738E7E1BF34828FF62EEC16DFCB179FD"
+    },
+    {
+      "path": "assets/codex-black-20260914.ico",
+      "bytes": 49497,
+      "sha256": "7CCA1A4CF39D9A9EA7F929800F39CEDA4EB9C257897533DF18C05F3DAA5734DE"
+    },
+    {
+      "path": "assets/codex-multi-model-launcher.ico",
+      "bytes": 49497,
+      "sha256": "7CCA1A4CF39D9A9EA7F929800F39CEDA4EB9C257897533DF18C05F3DAA5734DE"
+    },
+    {
+      "path": "assets/codex-multi-model-launcher.png",
+      "bytes": 561784,
+      "sha256": "ED5A980AD76728A4A492D612F2E089A0920DAB8EE05886850768A472EF30B93C"
+    },
+    {
+      "path": "assets/deepseek-models.template.json",
+      "bytes": 76105,
+      "sha256": "216E75AE10A0C2CCAD32168790CBCC8E1997271A98B3946F1CAFFBCC61013C93"
+    },
+    {
+      "path": "assets/quota-dashboard.html",
+      "bytes": 10700,
+      "sha256": "535E6E79A1512A258AC38FA978C9AE6BF3A037025653EB02B842FA68CAAC8FCE"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1068,
+      "sha256": "E359039CA966DD2045DB4C17C33BEAFB1028BAEF679843BCFE3683470B285378"
+    },
+    {
+      "path": "plugin.json",
+      "bytes": 809,
+      "sha256": "3EDA9B97D2B0BDDB7C40640B9E69A9EA7CCE2362E31E482D1DE2A23DD8DE641B"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1375,
+      "sha256": "C3D50F896F89AF4F3DC588AEB8551ECE5D20A41BD89DE8C7A663AEECED1AFEC0"
+    },
+    {
+      "path": "REFERENCES.md",
+      "bytes": 3508,
+      "sha256": "2BC375515D1E9093C1705141403DDBF9C16D84199CA980E36874BA89A4EB3E81"
+    },
+    {
+      "path": "RELEASE_NOTES.md",
+      "bytes": 5147,
+      "sha256": "CF25EE73D0580486C6630FBDAA7355233C735B382664405E3D0675D2885E98A1"
+    },
+    {
+      "path": "scripts/app-server-proxy-core.mjs",
+      "bytes": 14045,
+      "sha256": "A0428E4CB949DAB6D9D46B43523E727A6F038801F420C697635C7B933F80CFA6"
+    },
+    {
+      "path": "scripts/app-server-proxy.mjs",
+      "bytes": 12133,
+      "sha256": "32EA7598BDBC8C7CEB5168734B90EA57BE8FB0C9D8F48B9B64FF411AAF55320B"
+    },
+    {
+      "path": "scripts/catalog-auto-refresh.mjs",
+      "bytes": 1829,
+      "sha256": "624CC924FD0E0FC6651E467BBD2A2395C9E328D8C76F0FCA2E7D6D711D99B223"
+    },
+    {
+      "path": "scripts/codex-cli-proxy.cs",
+      "bytes": 5075,
+      "sha256": "31C941DE67BED675267BA9D28E4F3889A37BC45ABB4E5602136A87EA27D0F4EC"
+    },
+    {
+      "path": "scripts/codex-cli.mjs",
+      "bytes": 3769,
+      "sha256": "059A814AE91872D420E75971EC582973E2EA5DDB25034546CEB0CB74ECD00D5A"
+    },
+    {
+      "path": "scripts/codex-deepseek-token.ps1",
+      "bytes": 2206,
+      "sha256": "CA5489D4A8CB9BCC2279B2E98094AE876B1CDC7B250F704EA38F75C566E49C5D"
+    },
+    {
+      "path": "scripts/codex-zhipu-token.ps1",
+      "bytes": 2437,
+      "sha256": "AC8A0F163B463E61CDD818CB1798D32341171C83E557496F2556E1DBA2FEBB1F"
+    },
+    {
+      "path": "scripts/context-switch.mjs",
+      "bytes": 11051,
+      "sha256": "A1A14629ECC587DBF45D2BE51500DFEC6870DBC1D2469494144A620308C6C615"
+    },
+    {
+      "path": "scripts/desktop-runtime.mjs",
+      "bytes": 4007,
+      "sha256": "A5FD20FE96A26F819F987225959C212165C809C78FE877AA97A6B8453390D154"
+    },
+    {
+      "path": "scripts/handoff.mjs",
+      "bytes": 16686,
+      "sha256": "6C4DFA5C90370E47FECD206E917AB3CE846CCEBAE3C671554BB65A202C261A71"
+    },
+    {
+      "path": "scripts/install-cli-proxy.ps1",
+      "bytes": 8836,
+      "sha256": "27AC9F40EC5DFBC9553A945E1B5D3E6469531093D6747E7FBBC39D38EBB31DE8"
+    },
+    {
+      "path": "scripts/interrupt-stuck-turn.mjs",
+      "bytes": 2121,
+      "sha256": "4371A43525694C88C4B2105FB9DFA0982E7F7A2086B866EBAD135A6A263EC16F"
+    },
+    {
+      "path": "scripts/launch-deepseek.ps1",
+      "bytes": 4504,
+      "sha256": "DE65463E73D270E5AE812AC6E3CDAC977BD04AC47270F60AEB1967C4DE911A46"
+    },
+    {
+      "path": "scripts/manager.mjs",
+      "bytes": 30803,
+      "sha256": "3303A4B0E3E69EA93B2098E365BCA2A014F1420EE34B365144FFD5510719096D"
+    },
+    {
+      "path": "scripts/migrate-credentials.ps1",
+      "bytes": 3328,
+      "sha256": "35BFCD36D389B470D155767AD817E918BC93784489531DFAD037AFF8342AD29D"
+    },
+    {
+      "path": "scripts/model-context.mjs",
+      "bytes": 5428,
+      "sha256": "EC48EE7C2F25DE1793E45E4EBBCA55866CE729FDA48897CB04BA8549D01DEC2A"
+    },
+    {
+      "path": "scripts/native-transport-lifecycle.mjs",
+      "bytes": 3487,
+      "sha256": "BDBBBEE7CBE3D6709F970FEB6D918F3FEC82F2E809E90F49B1AD0561ACDF1253"
+    },
+    {
+      "path": "scripts/openai-catalog.mjs",
+      "bytes": 4291,
+      "sha256": "2566DC56DCEDECCDCDC60B9E8B94A244D82668E1311D591D93D0E4CAD9EFB32D"
+    },
+    {
+      "path": "scripts/prepare-app-update.ps1",
+      "bytes": 2866,
+      "sha256": "3173E9E22007FE6EB57C385D515CEB9DBBFA716463DCBB41FF2B2D7616A7F722"
+    },
+    {
+      "path": "scripts/quota-dashboard.mjs",
+      "bytes": 12220,
+      "sha256": "F6A49194720C43ABDFF971B4EC5606A5106B72504274531FCE7E2262DC254F70"
+    },
+    {
+      "path": "scripts/registered-codex-cli.mjs",
+      "bytes": 5966,
+      "sha256": "E52B0D40377984F157C195C1CE056CDDC814FB4402C7C668BC3E563BBA4A3D67"
+    },
+    {
+      "path": "scripts/repair-provider-family.mjs",
+      "bytes": 1990,
+      "sha256": "E1A33AA03CAA60E1C953AFE03F0D6E4D3D25DE8F7062FA08E2C0EA9026A94D2B"
+    },
+    {
+      "path": "scripts/repair-windows-setup.ps1",
+      "bytes": 1388,
+      "sha256": "A6659ED5441259839E6BF7A2EF192E90C68691519CFFF5A55853CF585807F79D"
+    },
+    {
+      "path": "scripts/request-provider-switch.mjs",
+      "bytes": 2361,
+      "sha256": "AD418E06248DAE5905D086BE05926CBD5244E94E0524DB54406AE94138A2B20B"
+    },
+    {
+      "path": "scripts/reset-event-state.mjs",
+      "bytes": 3191,
+      "sha256": "2884EB8EA2DED7286517FB0251B8D6E1CAA9044265ABB8DF44F729688F089046"
+    },
+    {
+      "path": "scripts/reset-observations.mjs",
+      "bytes": 885,
+      "sha256": "1390E6DF6D09080FBEAE7B00165AD7DD2D1C8A4A42CA21B8B0F59952B62BA24A"
+    },
+    {
+      "path": "scripts/reset-wechat-notifier.mjs",
+      "bytes": 15419,
+      "sha256": "AA0E1A584AACF7F5CD9858087C38D6ACA9DA4DD41FBEBBA837C134F1B079BB9B"
+    },
+    {
+      "path": "scripts/responses-compat.mjs",
+      "bytes": 19928,
+      "sha256": "2C94CE9A54349A7A4B75739E1554A2DF3E61A81ED477C6BDE522DFA638469F91"
+    },
+    {
+      "path": "scripts/routing-config.mjs",
+      "bytes": 369,
+      "sha256": "02553C36EE97E97360D39B7A73751E508B1943FAA160F07B231115CB220D2CAB"
+    },
+    {
+      "path": "scripts/run-handoff.ps1",
+      "bytes": 441,
+      "sha256": "543B4BCA8257274893A6ACD0D6A6DA22D1CBF34A64D2CAC46E82B92229FC1BCB"
+    },
+    {
+      "path": "scripts/run-manager.ps1",
+      "bytes": 1453,
+      "sha256": "5D91463A007D88B4B2404E16889ADD9028C38485D59D5907F1489EB1BE752FBD"
+    },
+    {
+      "path": "scripts/start-compat.ps1",
+      "bytes": 4542,
+      "sha256": "61C574ED0110961A6A5C7BFB8B5BAE8E5CCB01FEDE9005C3C0C8BF1A2B652B29"
+    },
+    {
+      "path": "scripts/start-quota-dashboard.ps1",
+      "bytes": 3008,
+      "sha256": "552B8B32C6F9DC281C15C63FBFDE1EEA4A378D1D2AB1A522F95D7F4B9054FAAA"
+    },
+    {
+      "path": "scripts/subagent-dispatch.mjs",
+      "bytes": 11608,
+      "sha256": "A6AC026B2CE33E212C6C7F7B8B9356EEA37BE0A67A205529313C134DF473E956"
+    },
+    {
+      "path": "scripts/switch-provider.ps1",
+      "bytes": 580,
+      "sha256": "00EAF53924278C7C54A7AA73B7C29197426CB55737E5F1E255E1615C61834183"
+    },
+    {
+      "path": "scripts/tibo-reset-monitor.mjs",
+      "bytes": 31018,
+      "sha256": "F7B60A93DE35476FA69C57D93D0714C9E21FACE861BE181F2274B620D89D8980"
+    },
+    {
+      "path": "scripts/usage-audit.mjs",
+      "bytes": 5246,
+      "sha256": "BF04BE036771C1E57A5929547A1CFA3A46952655274AE20C766D7A99E3C4CD86"
+    },
+    {
+      "path": "scripts/verify-capacity-runtime.mjs",
+      "bytes": 5939,
+      "sha256": "ACD406FADA1C03E0A92E1D20AD618417FA52CC77174511D9A898746C4FFCC981"
+    },
+    {
+      "path": "scripts/verify-handoff-semantics.mjs",
+      "bytes": 6368,
+      "sha256": "E3EEC02BACD577963E0FC29D7E075E47963009CBB156ABC73E457D8C5A26231E"
+    },
+    {
+      "path": "scripts/verify-native-task-catalog.py",
+      "bytes": 1485,
+      "sha256": "334424AAC167ECA85AF60A2B5381788810469A96091F47FFFD37F5543723BC91"
+    },
+    {
+      "path": "scripts/verify-quota-widget.mjs",
+      "bytes": 11229,
+      "sha256": "8154C7DA2E800236D7DFADC5D95DF18BB22E860B41FA8D8BB6EB8FF09AA28313"
+    },
+    {
+      "path": "scripts/verify-reset-monitor.mjs",
+      "bytes": 3190,
+      "sha256": "C3F3F0ACD10964E5C0FAE4969008B64286F465E36F0A757E485ADD0F59FA2844"
+    },
+    {
+      "path": "scripts/verify-runtime-acceptance.mjs",
+      "bytes": 14736,
+      "sha256": "9342454F1ED3BF421669527D36A8391A95E314CEF3A77C306EF402AE1B58424F"
+    },
+    {
+      "path": "skills/codex-inline-quota-widget/references/reset-monitor.md",
+      "bytes": 3470,
+      "sha256": "610C8C59CD2C411CE447F6E620793BB8E87EF1E85BA9B235EE6377E565A99DB5"
+    },
+    {
+      "path": "skills/codex-inline-quota-widget/SKILL.md",
+      "bytes": 3785,
+      "sha256": "509DE8B1F288FDAB5E44B8290F23C2D1FF005202C07EC7A8C3D959F64448215B"
+    },
+    {
+      "path": "skills/codex-multimodel-bridge/references/handoff.md",
+      "bytes": 7500,
+      "sha256": "9EC920E246621A0854F6F2644171F070AF5F5250432CB2DA0B31191C23CC97C8"
+    },
+    {
+      "path": "skills/codex-multimodel-bridge/SKILL.md",
+      "bytes": 5126,
+      "sha256": "BA2AFD9EA5DF924F54FFE5119E7CE6A3A19F314EAF744E12334741AAA84F20A9"
+    },
+    {
+      "path": "source-snapshot.json",
+      "bytes": 6431,
+      "sha256": "35AC1AF1AF654CE528C1F8ABE6850F3E2BE35CB3740AE8DE7BA894FEF09FA102"
+    },
+    {
+      "path": "tests/app-server-proxy-integration.test.mjs",
+      "bytes": 8672,
+      "sha256": "9AB03C3155D6691E85AA88F4BC98FBD913D5EF1282129C1B017821D72DA7748C"
+    },
+    {
+      "path": "tests/app-server-proxy.test.mjs",
+      "bytes": 13245,
+      "sha256": "F4E9BA815E707818F039932F1B7B4D98A0452FD86A9A50F97F1F9B673F244E90"
+    },
+    {
+      "path": "tests/automation-rebind.test.mjs",
+      "bytes": 5242,
+      "sha256": "DFDB0166CA11B81E99EA296C78BC08139CAEE9C45D73BB38E49A7A591CDFE16E"
+    },
+    {
+      "path": "tests/capacity-recovery.test.mjs",
+      "bytes": 7970,
+      "sha256": "F44C899DA09191573F11D44D77AA86F5E149069A1578248FE8AB838D526590D0"
+    },
+    {
+      "path": "tests/catalog-auto-refresh.test.mjs",
+      "bytes": 1049,
+      "sha256": "D474C22046A19B3EC70ECF5DF63BB1EE796B0734302AEAB9B297D6F8141DC88A"
+    },
+    {
+      "path": "tests/context-switch.test.mjs",
+      "bytes": 1758,
+      "sha256": "263E2B678B20183D5836381BC30D5872D5344A2348E4A2A8385044369EAE5106"
+    },
+    {
+      "path": "tests/desktop-startup.test.mjs",
+      "bytes": 3994,
+      "sha256": "48A8EB6C9088A2A92D1C5C2B0EBE022336886E1E36093A31F42638960CC6829F"
+    },
+    {
+      "path": "tests/devtools.test.mjs",
+      "bytes": 3020,
+      "sha256": "597562AE284A9F13E8897C83F483D1C8B71DE86BD987FE136A253C35FB37650E"
+    },
+    {
+      "path": "tests/fixtures/fake-electron-main-delayed.cjs",
+      "bytes": 686,
+      "sha256": "15FD3D2066A28B10D24B49CC87E2BE88DA41A8D17875E070E010E0F89DD32CBB"
+    },
+    {
+      "path": "tests/fixtures/fake-electron-main.cjs",
+      "bytes": 732,
+      "sha256": "1E151845103D876466D32325A6AD7363ADDD7EF24E6387654E1F32E8C043503B"
+    },
+    {
+      "path": "tests/handoff.test.mjs",
+      "bytes": 6500,
+      "sha256": "1A26C1DFE814487408D74735D8C2F96F7BB96D73C4DA136E0C7C977854572EEA"
+    },
+    {
+      "path": "tests/initialization-turn.test.mjs",
+      "bytes": 2884,
+      "sha256": "447D5D2F0366191E308D863BDC01A7912454BE11CD69D6F8271B6DDE7331CBCD"
+    },
+    {
+      "path": "tests/keeper-lifecycle.test.mjs",
+      "bytes": 953,
+      "sha256": "B63BBD61D2BB068B7B60F4F3A54C6B64F86584D49F7DE5120DC3AEAFD4D378A0"
+    },
+    {
+      "path": "tests/manager.test.mjs",
+      "bytes": 13457,
+      "sha256": "8AA615D3853DAA65A32A0711BB571225D241AA3551E092B268E7BB0AD4A019AD"
+    },
+    {
+      "path": "tests/model-context.test.mjs",
+      "bytes": 9161,
+      "sha256": "15EF2B4E130EB09BE7A5770038C613E9C7ACCD4905EF59795A3CD69EA9CEBA6A"
+    },
+    {
+      "path": "tests/native-task-catalog.test.mjs",
+      "bytes": 1397,
+      "sha256": "65C70C19345CD76079B374841833C4BE971A99B6E1D6B9E1E8403C2E801F6B6B"
+    },
+    {
+      "path": "tests/native-transport-integration.test.mjs",
+      "bytes": 7668,
+      "sha256": "520D5328C315739ED79CE6F626DD29DDCADFD858183090626CCBDCF5D2092267"
+    },
+    {
+      "path": "tests/openai-catalog.test.mjs",
+      "bytes": 3619,
+      "sha256": "D94A74EF4550BDF2512F8BC1D84969FD14CF43CCBCA45FB063C5606D73742962"
+    },
+    {
+      "path": "tests/openai-quota.test.mjs",
+      "bytes": 2528,
+      "sha256": "5775DD4913C28061F72056986B04C3C6D84EC7279EA83A581861099931075785"
+    },
+    {
+      "path": "tests/provider-router.test.mjs",
+      "bytes": 21975,
+      "sha256": "F5DF710834CBE004A228778B259EA497870C63D3477234A8CB06C5812CA53DC9"
+    },
+    {
+      "path": "tests/provider-switch.test.mjs",
+      "bytes": 45939,
+      "sha256": "23C853C12178439AF7E178B6A7CF5811B1E582B79186B9F5B64790CF60653DE3"
+    },
+    {
+      "path": "tests/quota-dashboard.test.mjs",
+      "bytes": 7896,
+      "sha256": "5A8AA7E399B6E94A631DBABADE6ADEB3914964B40E7BC136B08DA32C8A1E6BF7"
+    },
+    {
+      "path": "tests/quota-widget.test.mjs",
+      "bytes": 11872,
+      "sha256": "16E398E9BEFAB718A404F9A707F12E3F3CCB5B35C4A30A3A8AD8D5D263EB5E22"
+    },
+    {
+      "path": "tests/registered-codex-cli.test.mjs",
+      "bytes": 5013,
+      "sha256": "916592E16940A401704F74322189A4C853078937705B140D7FB08A38503864CE"
+    },
+    {
+      "path": "tests/reset-event-state.test.mjs",
+      "bytes": 1854,
+      "sha256": "538873BD096417A4ECD1DD069F25E0B172444A50F989FD5EBD6D3C213C739438"
+    },
+    {
+      "path": "tests/reset-observations.test.mjs",
+      "bytes": 381,
+      "sha256": "BA2CF35F7291C4CBDCAC0BAA83A05473DD6937351CC4837EE6D6C5A364BBF6AE"
+    },
+    {
+      "path": "tests/reset-personal-receipt.test.mjs",
+      "bytes": 11247,
+      "sha256": "20EFAA7D6D88164E599DE277B4763C8B41E21827802D3E7613E15142B10AFC22"
+    },
+    {
+      "path": "tests/reset-review-state.test.mjs",
+      "bytes": 4065,
+      "sha256": "E4554431A42F4FBE89A500D8E4CA4B44C712948235C6AEF2FFF0CC306C420B3A"
+    },
+    {
+      "path": "tests/reset-signal-timing.test.mjs",
+      "bytes": 6993,
+      "sha256": "2E198D86BCCEB7E732D0FE9E94274D3F8F85F0FC14E501B214E87CA528423247"
+    },
+    {
+      "path": "tests/reset-wechat-notifier.test.mjs",
+      "bytes": 11138,
+      "sha256": "996AB73FEBD918CF2F2B9401E42FBAFBE9F14E5BC3F5F198F06C9DEB028F1081"
+    },
+    {
+      "path": "tests/responses-compat.test.mjs",
+      "bytes": 9099,
+      "sha256": "E7CDB7C991BF30C40F71520FF7F2C51A83ED771BE427FE5DC9D30E2BE3B76E60"
+    },
+    {
+      "path": "tests/routing-config.test.mjs",
+      "bytes": 741,
+      "sha256": "ADFCC7C66F693ADF0C672FADDB30FC0C56B7A88EC8E68651E0542FB335ADB1C8"
+    },
+    {
+      "path": "tests/startup-safety.test.mjs",
+      "bytes": 3771,
+      "sha256": "24E3763AD20F7B2B2C1792D7648DB08990E72CCA4B4793C40910A68F9BDEDDD9"
+    },
+    {
+      "path": "tests/subagent-dispatch.test.mjs",
+      "bytes": 5300,
+      "sha256": "E11C9996C388F017FB89A2A6F3841592D613DF261FA870C16C0B1763AB4EB5EB"
+    },
+    {
+      "path": "tests/switch-dispatch.test.mjs",
+      "bytes": 2208,
+      "sha256": "9281BDCD44C3FA9E36C150E8A44B1E9F5258E539C488D8113A6B6CD297D2C76A"
+    },
+    {
+      "path": "tests/switch-flow.test.mjs",
+      "bytes": 4635,
+      "sha256": "33276868CF61732B436C1141AE8010A6B3E566191EE0CD8E744D8887CBD46EF0"
+    },
+    {
+      "path": "tests/switch-receipt.test.mjs",
+      "bytes": 5813,
+      "sha256": "7532CEDC56D989B4C5B5C2FBFF61BF1DEE644BD6561CBBAA4372B3B29F64E18B"
+    },
+    {
+      "path": "tests/tibo-context.test.mjs",
+      "bytes": 6896,
+      "sha256": "638AC7139CC94D5E784EF6ED920C5F02FF5DF5B51FA3F56EB97911BA09425323"
+    },
+    {
+      "path": "tests/tibo-day18-lifecycle.test.mjs",
+      "bytes": 12593,
+      "sha256": "9C10FB8728A044F9F07BB93C1A88196C2C841D545898334C62B5E2C166E9E641"
+    },
+    {
+      "path": "tests/tibo-day18-timing.test.mjs",
+      "bytes": 11874,
+      "sha256": "CB76A19D984CD654D0FA5181D8FE1AEB1BD65587190F76FDDA2A6913F52504E6"
+    },
+    {
+      "path": "tests/tibo-day20-context.test.mjs",
+      "bytes": 11653,
+      "sha256": "2D90C38423BB6D1D53752C5CA3D8F40E950E7016F2152CBD67E4B669E1C67839"
+    },
+    {
+      "path": "tests/tibo-graph-context.test.mjs",
+      "bytes": 12529,
+      "sha256": "AD045E449E75A5C382A7D1D5B974FF631100D34B4A7B75DB537C8DE0D1FCC374"
+    },
+    {
+      "path": "tests/tibo-monitor.test.mjs",
+      "bytes": 9827,
+      "sha256": "FFF538D76ED48E12453803EFEE7CAD3CEFEE431E1962759DA7C20871DF4B8944"
+    },
+    {
+      "path": "tests/tibo-timing-replies.test.mjs",
+      "bytes": 13583,
+      "sha256": "4FAF769182DD142BDDE9D307922EBE42C34F1D62961AE8F80C6542E06A6EC5B9"
+    },
+    {
+      "path": "tests/usage-audit.test.mjs",
+      "bytes": 3621,
+      "sha256": "3839DB0726878D8E2312078701AE5F2A253D375A063DA0AE4480691FC596D050"
+    },
+    {
+      "path": "tests/windows-update.test.mjs",
+      "bytes": 1810,
+      "sha256": "53A77FB2600812A999666C1D7FFBD335735F077608685FE14D8BB0BA7CC0CA3E"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "bytes": 1853,
+      "sha256": "9C12C0DD92043EDF5194096B19F3AA375C8A5DE012C2C077A752A021712ABC63"
+    },
+    {
+      "path": "vendor/codex-model-picker/LICENSE",
+      "bytes": 1088,
+      "sha256": "B8C3A3FB9B0324F2B2A2FD08D591AF5A6CE3FEBB14FEF0D1228263783DF1A9C6"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/app-discovery.mjs",
+      "bytes": 7094,
+      "sha256": "9EB019CCF6967D22661FB0F50038429102EC934295D63F4EB5B82DA749E6CF09"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/automation-rebind.mjs",
+      "bytes": 5887,
+      "sha256": "DCD6332681C0612456CD3A5B4D3E5794E06354856C563E84937C1DCAD9580726"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/capacity-recovery.mjs",
+      "bytes": 10605,
+      "sha256": "CA0513A7737ED603A082408D60057E70CA386137FE2C44CE653C240F745715B7"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/cdp-client.mjs",
+      "bytes": 1738,
+      "sha256": "E42F4A2C4EA6AE38646459B210A6C5B0C80AD2DF760388CCFDC0EEA26382B0B9"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/config.mjs",
+      "bytes": 6447,
+      "sha256": "0D83AD615F29140C2291B56581402999F7547352EEE9351C7213C487A1DCA55C"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/desktop-startup.mjs",
+      "bytes": 2557,
+      "sha256": "EB17C8AEA27CBD2C56FBD58F82502F7D4EFA358293D3140A11F5BD3DF2B8DCB0"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/devtools.mjs",
+      "bytes": 1576,
+      "sha256": "E612F694DBBFD504C1069E2A39E5813C829A642868408E4F5099E9E52692D283"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/initialization-turn.mjs",
+      "bytes": 2571,
+      "sha256": "BFC19E6C3C58814E3B0EE1CEFD7928DF1C353186416C540F51D97A6E6F00BBBD"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/injection-source.mjs",
+      "bytes": 127145,
+      "sha256": "490979283C078D870A67D980A01B98ED644E31DEAF1B54DCA3015606EB09DF8E"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/injector.mjs",
+      "bytes": 13859,
+      "sha256": "E09D25F0B7E814D8C42D188559CF522671F90F7384A3DC4901204D04E95B2982"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/installer.mjs",
+      "bytes": 3097,
+      "sha256": "C616F65FD1065A9503E80FB31BDDB3BC4BCDB1646D6E8EA220B5DE5754861DDA"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/keeper-lifecycle.mjs",
+      "bytes": 293,
+      "sha256": "CCF0170AC0CE65C9768DFD8156747A402082DBF3F241EC31820EE6919BCB0188"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/launcher.mjs",
+      "bytes": 20848,
+      "sha256": "7E2A3CD5BFCEFB9354EBCE836BD78B8068B66DB2BB82BC29C309124FA8E189C5"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/main-injection-source.mjs",
+      "bytes": 27278,
+      "sha256": "C50C3C5A97180287B365C64C302D1A086A57E302A62D6A9B22044BA2971474B5"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/main-injector-policy.mjs",
+      "bytes": 264,
+      "sha256": "7DD63EF7B428C179044AF2B9565D9E43677DC31868D8BFE8AC961DD3236A00B1"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/main-injector.mjs",
+      "bytes": 5343,
+      "sha256": "7737325F3D12FD21E4CA9CCE5D1B2C6FEF0F25243627197B988627B4F24F4603"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/model-context-gate.mjs",
+      "bytes": 4079,
+      "sha256": "CB0BD78050F9243E7DD09E97B7F9B8F11D8530849DB55EEEDB063D3127EA4676"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/openai-quota.mjs",
+      "bytes": 1189,
+      "sha256": "8270C9F0200C865273EA891FD94DA19DBAC9436DD0DF12F1FBBD879F2FEAB919"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/proxy-doctor.mjs",
+      "bytes": 2655,
+      "sha256": "EBD27D0893367F154ECC0E35C6084E65DAF28DF4F3111B4BDEB5F72D97BBC157"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/renderer-hook-keeper.mjs",
+      "bytes": 4027,
+      "sha256": "45C2BDB3E71FC1FC40F0F2C7F9341733EFED13C5D760ABB39E60372BF35658E1"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/reset-presentation.mjs",
+      "bytes": 5207,
+      "sha256": "EAD1548087432BA0B160ED0D8F2CCC317CA71C83548E782AA8FAC45948563D45"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/reset-signal-timing.mjs",
+      "bytes": 13844,
+      "sha256": "035265D210AD1098E1A2B075DA3A3837EB8236C38FA60A422FE79CAA59424949"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/switch-dispatch.mjs",
+      "bytes": 4214,
+      "sha256": "60A262552C50F6F459BDA56976723AA2650DD72DF97CD4F6AF91A5B8B36C4810"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/switch-flow.mjs",
+      "bytes": 3947,
+      "sha256": "6269FAD398A8DB95B28BCC82C5F4F65CFD73BE877274A445202685C07DFE4A32"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/switch-receipt.mjs",
+      "bytes": 6853,
+      "sha256": "389DAF111C5E393F00C1A0EC647A2CD886259AE1F5E9912B75528A27D52E1057"
+    },
+    {
+      "path": "vendor/codex-model-picker/THIRD_PARTY_NOTICES.md",
+      "bytes": 567,
+      "sha256": "36C29EEC228A22A94AF842F362CF41811419810942200511FB9972AD3885521A"
+    },
+    {
+      "path": "vendor/codex-reset-scout/LICENSE",
+      "bytes": 1078,
+      "sha256": "A6CE9C5CD0E6E501B0917EC32C0075FC1BEEA6FA5AA28F1EF853A71E7D76B8B0"
+    },
+    {
+      "path": "修复-Windows设置.cmd",
+      "bytes": 84,
+      "sha256": "57FA62C0DC2188EEA22335F0EAB48F6C689E1AFF363BC670F94B07DFC695B596"
+    },
+    {
+      "path": "刷新-DeepSeek-模型.cmd",
+      "bytes": 139,
+      "sha256": "A0FAC606529095EA7DC03BA582577CC15AE143DB44DC0BD61F820FD0589B78DE"
+    },
+    {
+      "path": "刷新-模型目录.cmd",
+      "bytes": 138,
+      "sha256": "813F62E1948ED06071431774C0A9E0402876C8E61ADA894DCD2A8E9D76DC7284"
+    },
+    {
+      "path": "启动-Codex-多模型.cmd",
+      "bytes": 461,
+      "sha256": "B1D9DD08597AB2EB9916DE0CA0851B35B44B34047046E294CAE76DAE1B476F5F"
+    },
+    {
+      "path": "启动-DeepSeek-Codex.cmd",
+      "bytes": 143,
+      "sha256": "35A3AB6EACD9870F676DFB3933756F1DDBFB25DF39283E6761274C63802643F7"
+    },
+    {
+      "path": "恢复-OpenAI.cmd",
+      "bytes": 380,
+      "sha256": "997C04186CDEC892F82F87B12243EB7FDBD172F55B4AD41DAEDC34402FD809FF"
+    },
+    {
+      "path": "查看-API额度.cmd",
+      "bytes": 253,
+      "sha256": "2B1E74FD986A90F2D5BA8BD2BC6D0A553F913C5CB2A91261F52A7587A449DECF"
+    },
+    {
+      "path": "查看-模型用量.cmd",
+      "bytes": 138,
+      "sha256": "0B22ACEC2D37708D8799D60859BCE2E055835E60D1E0EB74AD31C111B0C434E5"
+    },
+    {
+      "path": "继续-DeepSeek-交接.cmd",
+      "bytes": 112,
+      "sha256": "DF6A17E3DA475AE56E7F2C35FDEB11ACDE36AFC0A6582518E671509088BE0C52"
+    }
+  ]
+}

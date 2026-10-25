@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "codex-multimodel-quota-bridge",
+  "version": "2.3.0",
+  "role": "bridge-quota",
+  "title": "Codex 多模态桥接与额度窗口",
+  "repository": "https://github.com/EagleRanger/codex-multimodel-quota-bridge",
+  "skills": [
+    "skills/codex-multimodel-bridge",
+    "skills/codex-inline-quota-widget"
+  ],
+  "runtime": "v2.3.0-be1c6ea103b9",
+  "scope": "model/multimodal bridge plus quota window",
+  "feature_isolation_claimed": false
+}

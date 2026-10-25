@@ -1,5 +1,7 @@
 # Third-party notices
 
+Source paths below are relative to the complete pinned source archive in `dependencies/`, not the outer project root.
+
 ## Included MIT source
 
 This package includes modified source from [Mochall/codex-model-picker](https://github.com/Mochall/codex-model-picker).
@@ -21,4 +23,4 @@ Copyright (c) 2026 xlsophiebrighter-beep. The complete upstream MIT license is r
 
 ## Runtime packaging
 
-This repository and its v2.2.0 release ZIP do not bundle Node.js, Codex Desktop, provider credentials, account data, local reset-event state, or timing observations. Install Node.js 22+ separately before using the launcher. Runtime components are copied only from the user's registered official Codex installation and verified locally; they are not distributed in this ZIP. A generic upstream vendor notice mentioning other release archives bundling Node does not describe this ZIP.
+These project packages and their pinned shared-runtime v2.3.0 ZIP do not bundle Node.js, Codex Desktop, provider credentials, account data, local reset-event state, or timing observations. Install Node.js 22+ separately before using the launcher. Runtime components are copied only from the user's registered official Codex installation and verified locally; they are not distributed in this ZIP. A generic upstream vendor notice mentioning other release archives bundling Node does not describe this ZIP.

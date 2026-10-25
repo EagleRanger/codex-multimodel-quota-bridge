@@ -1,36 +1,14 @@
 {
-  "name": "deepseek-codex-picker",
-  "version": "0.1.0+codex.20261023143000",
-  "description": "Unified OpenAI, DeepSeek, and Z.ai model picker with reusable task pairs, isolated credentials, bounded handoffs, and an embedded local quota summary for Codex Desktop.",
+  "name": "codex-multimodel-quota-bridge",
+  "version": "2.3.0",
+  "description": "Codex 多模态桥接与额度窗口",
   "author": {
-    "name": "Local developer"
+    "name": "EagleRanger"
   },
   "license": "MIT",
-  "keywords": [
-    "codex",
-    "deepseek",
-    "zai",
-    "glm",
-    "model-picker",
-    "token-usage"
-  ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Codex 多模型选择器",
-    "shortDescription": "统一选择 OpenAI、DeepSeek 和 Z.ai GLM，并查看本机额度。",
-    "longDescription": "在同一个 Codex 模型菜单中合并 OpenAI、DeepSeek 与 Z.ai GLM Coding Plan，并提供本机额度窗口：OpenAI 周额度剩余百分比、GLM 5 小时与每周剩余额度、DeepSeek 人民币余额。新任务按所选模型自动路由；已有任务跨供应商时首次建立配对任务，之后取消归档并复用，先读取项目单一 Loop 热状态，再传递有界增量交接。保留 ChatGPT 登录，DeepSeek 与 Z.ai 凭据分别使用 Windows DPAPI，DSH 使用独立凭据库。",
-    "developerName": "Local developer",
-    "category": "Developer Tools",
-    "capabilities": [
-      "Local",
-      "Model switching",
-      "Usage reporting"
-    ],
-    "defaultPrompt": [
-      "查看 OpenAI、DeepSeek 与 Z.ai 统一模型目录",
-      "启用 Codex 多模型选择器",
-      "统计最近七天 DeepSeek token 用量",
-      "打开 API 额度中心"
-    ]
+    "displayName": "Codex 多模态桥接与额度窗口",
+    "shortDescription": "Codex 多模态桥接与额度窗口；复用固定共享组件。"
   }
 }
