@@ -1,6 +1,6 @@
 ---
 name: codex-inline-quota-widget
-description: 在 Windows Codex Desktop 左侧栏配置原生风格 OpenAI、GLM、DeepSeek 只读额度窗口，核验数值、观测时间、刷新、失效和布局。用于多模态桥接与额度项目的额度维护；不用于重置信息追踪、充值、消费或兑换。
+description: 在 Windows Codex Desktop 左侧栏配置原生风格 Codex、OpenAI API 余额、GLM、DeepSeek 只读额度窗口，核验数值、观测时间、刷新、失效和布局。用于多模态桥接与额度项目的额度维护；不用于重置信息追踪、充值、消费或兑换。
 ---
 
 # Codex 额度窗口
@@ -15,3 +15,5 @@ description: 在 Windows Codex Desktop 左侧栏配置原生风格 OpenAI、GLM�
 - 接收方实机核验摘要、详情、刷新、过期状态、头像可达、页面重载无重复挂载。离线回归、准备成功或服务存在不替代界面验收。
 
 底层仍与重置模块共用运行链；别启动两套实例或为单独移除本Skill恢复全局代理。更新仅在隔离发布候选进行，本Skill不授予操作当前用户前台的默认许可。
+
+API 卡片无数据显示未知；可选 Chrome 扩展自动核对自己的官方账单余额和到期日，失败保留旧值与原时间，不需要启用 API 模型执行。首次绑定、用户许可及自然刷新验收见 [余额同步](../../docs/api-balance-snapshot.md)。

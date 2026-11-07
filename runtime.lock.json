@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "runtime_id": "v2.3.0-be1c6ea103b9",
+  "runtime_id": "v2.4.0-813b2491d577",
   "source_repository": "https://github.com/EagleRanger/codex-multimodel-quota-bridge",
-  "source_base_commit": "6b83d9f82367f06d4487edf04c0d04c6bcc6bb23",
-  "source_version": "0.1.0+codex.20261025160000",
-  "runtime_release": "v2.3.0",
-  "archive_path": "dependencies/codex-shared-runtime-v2.3.0-20261025.zip",
-  "archive_sha256": "BE1C6EA103B9295B03C9C02809E9374577884D687A5D88E603AA0CDE42F865C3",
-  "archive_bytes": 990123,
+  "source_base_commit": "8054aa7db70be2f4e1d7974e027c191ac134bd33",
+  "source_version": "0.1.0+quota.20261107",
+  "runtime_release": "v2.4.0",
+  "archive_path": "dependencies/codex-shared-runtime-v2.4.0-20261107.zip",
+  "archive_sha256": "813B2491D5777D9DCB1B15FCE716E61807D1A1470D239D6D2CBABE893513F8A8",
+  "archive_bytes": 1067283,
   "files": [
     {
       "path": ".codex-plugin/plugin.json",
-      "bytes": 1596,
-      "sha256": "4A42F88D7F2AD337EC13819DF57DE638738E7E1BF34828FF62EEC16DFCB179FD"
+      "bytes": 1265,
+      "sha256": "3E7AE705223D30BB0B5D9B498D3E1FA7726D94F03EEA7682A310A278F32AF05D"
     },
     {
       "path": "assets/codex-black-20260914.ico",
@@ -40,19 +40,99 @@
       "sha256": "535E6E79A1512A258AC38FA978C9AE6BF3A037025653EB02B842FA68CAAC8FCE"
     },
     {
+      "path": "assets/reset-ai-settings.css",
+      "bytes": 1550,
+      "sha256": "CD59646657DCE8F8D5D2C2CA509439B5A4319145E94427CDAFC00A4044AB65F0"
+    },
+    {
+      "path": "assets/reset-ai-settings.html",
+      "bytes": 1447,
+      "sha256": "39DB2825E7114828AE2A244464B71F80E15E31A6125FD7A9DBD337A239AEB2CC"
+    },
+    {
+      "path": "assets/reset-ai-settings.js",
+      "bytes": 2761,
+      "sha256": "4D0CB5C6C9D0FBC0921E9AB9BEA2189748445F054FF82474CDB944DA10076E37"
+    },
+    {
+      "path": "browser/openai-balance-sync/ADAPTATION.md",
+      "bytes": 2354,
+      "sha256": "1C021AC718F2C327FBAC9537AE7BD55BC14F36080AC07FA50346249F2E7D15FE"
+    },
+    {
+      "path": "browser/openai-balance-sync/content.js",
+      "bytes": 2024,
+      "sha256": "AF7151A5390ABCC1214738D2F265C4F00D2EB2D3F0D9B8D0578CA6F034C9A41C"
+    },
+    {
+      "path": "browser/openai-balance-sync/control-message.mjs",
+      "bytes": 360,
+      "sha256": "882253783F3E507A78D965E5F77986A932C1F921BB5839792122AA51248A1BEC"
+    },
+    {
+      "path": "browser/openai-balance-sync/manifest.json",
+      "bytes": 1147,
+      "sha256": "94A78326FC9A85D74AE61222588FB7E58BFA9DBDCEF7624CE504D7F85D3172D0"
+    },
+    {
+      "path": "browser/openai-balance-sync/page-read.mjs",
+      "bytes": 2488,
+      "sha256": "2F41DF05E6EBE40827FA89FD1E0B24B3C5475DE56AAC625872E08461DC645563"
+    },
+    {
+      "path": "browser/openai-balance-sync/parser.js",
+      "bytes": 2946,
+      "sha256": "2B4E5ACE04744D21E54A3894F364DA5B97DB0130F88275C85FABB5CFBFC66D29"
+    },
+    {
+      "path": "browser/openai-balance-sync/popup.html",
+      "bytes": 1016,
+      "sha256": "8A8B29A1AF6426B9ECB0C05FE197E97DA46963048D3AF893FDE933628BDEDB66"
+    },
+    {
+      "path": "browser/openai-balance-sync/popup.js",
+      "bytes": 2644,
+      "sha256": "6C6AB078F66BC65BCD6E64360E1EFB1327EE17E4F92D93DCB20CE2874311A9CD"
+    },
+    {
+      "path": "browser/openai-balance-sync/README.md",
+      "bytes": 5162,
+      "sha256": "64D23AEE924D428430423F2991B59297CC6AAFF3AE8E1932BBBCC86F0D108A6C"
+    },
+    {
+      "path": "browser/openai-balance-sync/sync.mjs",
+      "bytes": 6251,
+      "sha256": "2F1E40DE6AD1CF2B45E4D28D3EB3DD49066DFF5B76FD899EAA62736CB93F4769"
+    },
+    {
+      "path": "browser/openai-balance-sync/worker.mjs",
+      "bytes": 1195,
+      "sha256": "E19727EBD380BBC0159EF6E84B8B9D864FE5320ECA98A5AB70853A3FFD27D8FA"
+    },
+    {
+      "path": "docs/reset-history-validation-20261028.md",
+      "bytes": 2959,
+      "sha256": "CB652E08F6D20FFF91C66A8BEE6871CE4880E3A4208B8F40BA6A5D7D92647720"
+    },
+    {
+      "path": "FEATURE_MANIFEST.json",
+      "bytes": 4155,
+      "sha256": "77318ACA265EED0F425E051F1E98E30C199B516C3589787528CD7280130CAC0C"
+    },
+    {
       "path": "LICENSE",
       "bytes": 1068,
       "sha256": "E359039CA966DD2045DB4C17C33BEAFB1028BAEF679843BCFE3683470B285378"
     },
     {
       "path": "plugin.json",
-      "bytes": 809,
-      "sha256": "3EDA9B97D2B0BDDB7C40640B9E69A9EA7CCE2362E31E482D1DE2A23DD8DE641B"
+      "bytes": 824,
+      "sha256": "7D90FC68908AE9859F0E92AA82C0F2F3913B13B6199A21F0E0DEEAF1F855F5BC"
     },
     {
       "path": "README.md",
-      "bytes": 1375,
-      "sha256": "C3D50F896F89AF4F3DC588AEB8551ECE5D20A41BD89DE8C7A663AEECED1AFEC0"
+      "bytes": 412,
+      "sha256": "7BBCD2E9E5FEE5C4BB5CCBEDCA7AC362B88757779D937AA36E0AC87B820C7A44"
     },
     {
       "path": "REFERENCES.md",
@@ -61,8 +141,13 @@
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 5147,
-      "sha256": "CF25EE73D0580486C6630FBDAA7355233C735B382664405E3D0675D2885E98A1"
+      "bytes": 6120,
+      "sha256": "E0407927AA27B3E9EE2EB863C3002D207F1A1E07FC389DA944BFCA0A78952A3A"
+    },
+    {
+      "path": "scripts/api-balance-snapshot.mjs",
+      "bytes": 753,
+      "sha256": "B32AE2AADFB757AA68EA2DF67967C4CBE1DB10E365B9FD08EF1068CC8A8AFD0B"
     },
     {
       "path": "scripts/app-server-proxy-core.mjs",
@@ -71,8 +156,8 @@
     },
     {
       "path": "scripts/app-server-proxy.mjs",
-      "bytes": 12133,
-      "sha256": "32EA7598BDBC8C7CEB5168734B90EA57BE8FB0C9D8F48B9B64FF411AAF55320B"
+      "bytes": 13346,
+      "sha256": "0F60C2DC8CA22D211073C89464CC73006312C09A4A10DF6F2AD4833F73705052"
     },
     {
       "path": "scripts/catalog-auto-refresh.mjs",
@@ -150,6 +235,11 @@
       "sha256": "BDBBBEE7CBE3D6709F970FEB6D918F3FEC82F2E809E90F49B1AD0561ACDF1253"
     },
     {
+      "path": "scripts/openai-balance-bridge.mjs",
+      "bytes": 8713,
+      "sha256": "096488E059B6FCA47436B667FDC157C93BC14FD7314C1E25CD9CDB4CF6F1118A"
+    },
+    {
       "path": "scripts/openai-catalog.mjs",
       "bytes": 4291,
       "sha256": "2566DC56DCEDECCDCDC60B9E8B94A244D82668E1311D591D93D0E4CAD9EFB32D"
@@ -161,8 +251,8 @@
     },
     {
       "path": "scripts/quota-dashboard.mjs",
-      "bytes": 12220,
-      "sha256": "F6A49194720C43ABDFF971B4EC5606A5106B72504274531FCE7E2262DC254F70"
+      "bytes": 13951,
+      "sha256": "10475B74755BFF9D7ED04B74CF49AA32C02688A5C127EF89B8A3A848B5F971D7"
     },
     {
       "path": "scripts/registered-codex-cli.mjs",
@@ -185,9 +275,24 @@
       "sha256": "AD418E06248DAE5905D086BE05926CBD5244E94E0524DB54406AE94138A2B20B"
     },
     {
+      "path": "scripts/reset-ai-analysis.mjs",
+      "bytes": 22862,
+      "sha256": "F6DB80E4A9C8066C22AB9CC93BA7F9A24801A65FB64199978ACF19AAB559D7E6"
+    },
+    {
+      "path": "scripts/reset-ai-client.mjs",
+      "bytes": 9180,
+      "sha256": "8E2DA51B24E4117ADFD79676419AD046B2E71B8072EFA93AD2979F327AE158D8"
+    },
+    {
+      "path": "scripts/reset-ai-settings-server.mjs",
+      "bytes": 2006,
+      "sha256": "AFC5EFCD30ED12FBE6995FF5ECA54DD12DEA9681D091D14F84330F42BCCF0FB3"
+    },
+    {
       "path": "scripts/reset-event-state.mjs",
-      "bytes": 3191,
-      "sha256": "2884EB8EA2DED7286517FB0251B8D6E1CAA9044265ABB8DF44F729688F089046"
+      "bytes": 3258,
+      "sha256": "7329302B34B363E6E94628B2330D478400B6A42C00AED00344F45E49A8E3865F"
     },
     {
       "path": "scripts/reset-observations.mjs",
@@ -196,8 +301,8 @@
     },
     {
       "path": "scripts/reset-wechat-notifier.mjs",
-      "bytes": 15419,
-      "sha256": "AA0E1A584AACF7F5CD9858087C38D6ACA9DA4DD41FBEBBA837C134F1B079BB9B"
+      "bytes": 17421,
+      "sha256": "24976733D0A07B493C63E1516062EB550D57BBCCFC80F9ADB71BF5758220A0EA"
     },
     {
       "path": "scripts/responses-compat.mjs",
@@ -226,8 +331,8 @@
     },
     {
       "path": "scripts/start-quota-dashboard.ps1",
-      "bytes": 3008,
-      "sha256": "552B8B32C6F9DC281C15C63FBFDE1EEA4A378D1D2AB1A522F95D7F4B9054FAAA"
+      "bytes": 3506,
+      "sha256": "3C92246CC91C91C6ED08A3F0C11F6ECE0F86BBC4B902E82A25CB2BE862F44948"
     },
     {
       "path": "scripts/subagent-dispatch.mjs",
@@ -241,8 +346,8 @@
     },
     {
       "path": "scripts/tibo-reset-monitor.mjs",
-      "bytes": 31018,
-      "sha256": "F7B60A93DE35476FA69C57D93D0714C9E21FACE861BE181F2274B620D89D8980"
+      "bytes": 36736,
+      "sha256": "8793D36ED94CCC47BCE54B907BC81E4C857392D190F9CA2E01340246F712D953"
     },
     {
       "path": "scripts/usage-audit.mjs",
@@ -266,13 +371,18 @@
     },
     {
       "path": "scripts/verify-quota-widget.mjs",
-      "bytes": 11229,
-      "sha256": "8154C7DA2E800236D7DFADC5D95DF18BB22E860B41FA8D8BB6EB8FF09AA28313"
+      "bytes": 13247,
+      "sha256": "16E0A21453FE49DCCFD3AE7671498A0816EB176B08B2434F3EB82BA939560774"
+    },
+    {
+      "path": "scripts/verify-reset-ai.mjs",
+      "bytes": 4175,
+      "sha256": "03BC8202570F84BE71F4C4B45821323D8E9E52C179712AD95531FAF451D5F736"
     },
     {
       "path": "scripts/verify-reset-monitor.mjs",
-      "bytes": 3190,
-      "sha256": "C3F3F0ACD10964E5C0FAE4969008B64286F465E36F0A757E485ADD0F59FA2844"
+      "bytes": 3496,
+      "sha256": "64CF6D11840316C2F12CA8818129C156247F81E8DB7721C2F70CD83584AFD8F3"
     },
     {
       "path": "scripts/verify-runtime-acceptance.mjs",
@@ -301,8 +411,13 @@
     },
     {
       "path": "source-snapshot.json",
-      "bytes": 6431,
-      "sha256": "35AC1AF1AF654CE528C1F8ABE6850F3E2BE35CB3740AE8DE7BA894FEF09FA102"
+      "bytes": 9097,
+      "sha256": "B0F5E439254BF1106477E1AF2B2D25DD0F308BBFBD38A4E56EA280FA75C864DD"
+    },
+    {
+      "path": "tests/api-balance-sync.test.mjs",
+      "bytes": 20297,
+      "sha256": "59EDBEE62D564C98C7C6B9BC4626311B8C8022EFC80E6DA6ED472D58527F8539"
     },
     {
       "path": "tests/app-server-proxy-integration.test.mjs",
@@ -416,8 +531,8 @@
     },
     {
       "path": "tests/quota-widget.test.mjs",
-      "bytes": 11872,
-      "sha256": "16E398E9BEFAB718A404F9A707F12E3F3CCB5B35C4A30A3A8AD8D5D263EB5E22"
+      "bytes": 12029,
+      "sha256": "37444345CA6E049BF72609D33FB090D9D4E1AB3D582F44A899EBC82E5D3EBC46"
     },
     {
       "path": "tests/registered-codex-cli.test.mjs",
@@ -425,14 +540,29 @@
       "sha256": "916592E16940A401704F74322189A4C853078937705B140D7FB08A38503864CE"
     },
     {
+      "path": "tests/release-api-balance.test.mjs",
+      "bytes": 4393,
+      "sha256": "6A68E7BF2EC05EE8C711960F1F3AEEE1F850DB03E1657E3F3F91D1CD6324B0AB"
+    },
+    {
+      "path": "tests/reset-ai.test.mjs",
+      "bytes": 18738,
+      "sha256": "7402B6A15C3DD2FD8EDF765C9FF326E163711FD3BE585AA506F5D3158445056D"
+    },
+    {
       "path": "tests/reset-event-state.test.mjs",
       "bytes": 1854,
       "sha256": "538873BD096417A4ECD1DD069F25E0B172444A50F989FD5EBD6D3C213C739438"
     },
     {
+      "path": "tests/reset-mount-lifecycle.test.mjs",
+      "bytes": 2520,
+      "sha256": "68CCAE10AE84D0644886066075B72EBB10D1C2184FE9586D484DC0F4496CDEB0"
+    },
+    {
       "path": "tests/reset-observations.test.mjs",
-      "bytes": 381,
-      "sha256": "BA2CF35F7291C4CBDCAC0BAA83A05473DD6937351CC4837EE6D6C5A364BBF6AE"
+      "bytes": 382,
+      "sha256": "57164D9385E59232137FDF731AA4BB0F6D77F725273E536A631CB11D305A4DBB"
     },
     {
       "path": "tests/reset-personal-receipt.test.mjs",
@@ -441,18 +571,23 @@
     },
     {
       "path": "tests/reset-review-state.test.mjs",
-      "bytes": 4065,
-      "sha256": "E4554431A42F4FBE89A500D8E4CA4B44C712948235C6AEF2FFF0CC306C420B3A"
+      "bytes": 4052,
+      "sha256": "68D20E2C9F2357FB7886B7490593EC895251C3E84D6A0C917A6B31A2B26D4139"
     },
     {
       "path": "tests/reset-signal-timing.test.mjs",
-      "bytes": 6993,
-      "sha256": "2E198D86BCCEB7E732D0FE9E94274D3F8F85F0FC14E501B214E87CA528423247"
+      "bytes": 8251,
+      "sha256": "363E8F42059FB48F1BFC29BE0079394908C501EDA26B4ABDDE9099D657CAE731"
+    },
+    {
+      "path": "tests/reset-state-flow.test.mjs",
+      "bytes": 13578,
+      "sha256": "9C1D3A7E6420E52F0D0113E261DDB87BC6158E687889BAF509BCA9760FBFF5CB"
     },
     {
       "path": "tests/reset-wechat-notifier.test.mjs",
-      "bytes": 11138,
-      "sha256": "996AB73FEBD918CF2F2B9401E42FBAFBE9F14E5BC3F5F198F06C9DEB028F1081"
+      "bytes": 12427,
+      "sha256": "F2658DF097F10DC67B706D3FF4AB88AC3DD21B4DBB6C19963B141B3EBDBA9E74"
     },
     {
       "path": "tests/responses-compat.test.mjs",
@@ -491,28 +626,38 @@
     },
     {
       "path": "tests/tibo-context.test.mjs",
-      "bytes": 6896,
-      "sha256": "638AC7139CC94D5E784EF6ED920C5F02FF5DF5B51FA3F56EB97911BA09425323"
+      "bytes": 7132,
+      "sha256": "DE4FF5696C3E590A7F1E11E777280F7C24D50F591A70BBDC53838DE68ABE8D45"
     },
     {
       "path": "tests/tibo-day18-lifecycle.test.mjs",
-      "bytes": 12593,
-      "sha256": "9C10FB8728A044F9F07BB93C1A88196C2C841D545898334C62B5E2C166E9E641"
+      "bytes": 12762,
+      "sha256": "BAB8FC4F5544C711618266AAEBEEB3C65F811F5AE1934DB95CB3EBED40F59AFA"
     },
     {
       "path": "tests/tibo-day18-timing.test.mjs",
-      "bytes": 11874,
-      "sha256": "CB76A19D984CD654D0FA5181D8FE1AEB1BD65587190F76FDDA2A6913F52504E6"
+      "bytes": 11945,
+      "sha256": "D5730090B24E41D523AB4343A6D95D61351DFE8D5B9F53DDC31876D361CBC829"
     },
     {
       "path": "tests/tibo-day20-context.test.mjs",
-      "bytes": 11653,
-      "sha256": "2D90C38423BB6D1D53752C5CA3D8F40E950E7016F2152CBD67E4B669E1C67839"
+      "bytes": 11704,
+      "sha256": "69B8AD64854F13F11FB4E79C0704FFC1B158574BB2491994458A48583F885DFA"
+    },
+    {
+      "path": "tests/tibo-day23-hint.test.mjs",
+      "bytes": 16166,
+      "sha256": "C2449786EAB8E8B6090F2CF7B2E40EE03BFDFCB5A7F34A527BD1E9FC5CEC2272"
     },
     {
       "path": "tests/tibo-graph-context.test.mjs",
-      "bytes": 12529,
-      "sha256": "AD045E449E75A5C382A7D1D5B974FF631100D34B4A7B75DB537C8DE0D1FCC374"
+      "bytes": 12443,
+      "sha256": "9358334E6A8ECD625D14EB754017509641359A8B215E560FF8F26F8DD1C94F37"
+    },
+    {
+      "path": "tests/tibo-long-post.test.mjs",
+      "bytes": 3563,
+      "sha256": "1F021398D52EE0B8C389C9CE4C3E99DF2D56DC7F25EAFE793569B8B6ED3C0ADE"
     },
     {
       "path": "tests/tibo-monitor.test.mjs",
@@ -521,8 +666,8 @@
     },
     {
       "path": "tests/tibo-timing-replies.test.mjs",
-      "bytes": 13583,
-      "sha256": "4FAF769182DD142BDDE9D307922EBE42C34F1D62961AE8F80C6542E06A6EC5B9"
+      "bytes": 13598,
+      "sha256": "84923C86A5C0D8E39DF5DCD97880DA855BB8065494A34B82CC3AC28B00D7BC9D"
     },
     {
       "path": "tests/usage-audit.test.mjs",
@@ -543,6 +688,11 @@
       "path": "vendor/codex-model-picker/LICENSE",
       "bytes": 1088,
       "sha256": "B8C3A3FB9B0324F2B2A2FD08D591AF5A6CE3FEBB14FEF0D1228263783DF1A9C6"
+    },
+    {
+      "path": "vendor/codex-model-picker/src/api-balance-presentation.mjs",
+      "bytes": 1526,
+      "sha256": "926B3E0680B031929E9CDCC6E5E57DEA6DD37AA4711D83A15D3BAEC3B6F68B4D"
     },
     {
       "path": "vendor/codex-model-picker/src/app-discovery.mjs",
@@ -586,8 +736,8 @@
     },
     {
       "path": "vendor/codex-model-picker/src/injection-source.mjs",
-      "bytes": 127145,
-      "sha256": "490979283C078D870A67D980A01B98ED644E31DEAF1B54DCA3015606EB09DF8E"
+      "bytes": 131453,
+      "sha256": "A54FFE22EA1EE1FE13C03F22B84AAB09E4064808115A5C6B175330D087FE7667"
     },
     {
       "path": "vendor/codex-model-picker/src/injector.mjs",
@@ -611,8 +761,8 @@
     },
     {
       "path": "vendor/codex-model-picker/src/main-injection-source.mjs",
-      "bytes": 27278,
-      "sha256": "C50C3C5A97180287B365C64C302D1A086A57E302A62D6A9B22044BA2971474B5"
+      "bytes": 27949,
+      "sha256": "62B89CAA1CCAF18A7EC7DE590DF6364BBB4991A923CDBED253E385E014DA3FB1"
     },
     {
       "path": "vendor/codex-model-picker/src/main-injector-policy.mjs",
@@ -646,13 +796,13 @@
     },
     {
       "path": "vendor/codex-model-picker/src/reset-presentation.mjs",
-      "bytes": 5207,
-      "sha256": "EAD1548087432BA0B160ED0D8F2CCC317CA71C83548E782AA8FAC45948563D45"
+      "bytes": 7104,
+      "sha256": "45C84553C096C3C4F1905FE834B8D8822721D74EED796D635165BEB245ADA753"
     },
     {
       "path": "vendor/codex-model-picker/src/reset-signal-timing.mjs",
-      "bytes": 13844,
-      "sha256": "035265D210AD1098E1A2B075DA3A3837EB8236C38FA60A422FE79CAA59424949"
+      "bytes": 16511,
+      "sha256": "67BE0DE760E452C8C58DA61CCA43611E8D90D575006E1C1C155BF673C5945D37"
     },
     {
       "path": "vendor/codex-model-picker/src/switch-dispatch.mjs",
