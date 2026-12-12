@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "codex-multimodel-quota-bridge",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "role": "bridge-quota",
   "title": "Codex 多模态桥接与额度窗口",
   "repository": "https://github.com/EagleRanger/codex-multimodel-quota-bridge",

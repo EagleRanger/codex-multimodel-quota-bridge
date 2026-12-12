@@ -16,3 +16,7 @@ description: 在 Windows Codex Desktop 接入 OpenAI、DeepSeek 和 GLM，使用
 - 菜单、进程、completed回执、实际回复和语义接续是不同证据。不能将模型名当作图片/工具/MCP能力证明，不为验收自动发出付费轮次或覆盖手动模型。
 
 额度显示用本项目的`codex-inline-quota-widget`；重置追踪及提醒窗口用独立`codex-reset-monitor`，不把重置信息故障自动扩成模型切换。共用运行链未功能隔离，不并行运行两套启动器或单独恢复全局代理。
+
+## 本机离线检查
+
+在完整项目根目录使用 PowerShell 7 运行 `pwsh -NoProfile -File scripts/status-json.ps1`。该命令只读核对本机缓存和锁定的 173 个文件，不启动客户端或服务，不读取账户配置，不连接网络。退出码 0 表示缓存文件通过，2 表示缺失或不一致。服务、窗口与数据默认均为 unknown。 

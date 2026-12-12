@@ -2,11 +2,19 @@
 
 复用 Codex Desktop 前端，侧栏显示 Codex、OpenAI API 美元余额与同步状态、GLM 五小时/每周额度和 DeepSeek 人民币余额。已有多模态桥接保持已发布基线。
 
-**v2.4.0 · 2026-11-07 · Windows · Codex Desktop · quota window · reset monitor · agent skill**
+**v2.4.1 · 2026-12-12 · Windows · Codex Desktop · quota window · reset monitor · agent skill**
 
 本项目如对你或你的 AI 开发有帮助，欢迎自愿点个 [Star](https://github.com/EagleRanger/codex-multimodel-quota-bridge) 支持。
 
-## 本次更新
+## 只读接入检查
+
+在完整项目根目录使用 PowerShell 7 运行 `pwsh -NoProfile -File scripts/status-json.ps1`。该命令只读核对本机缓存和锁定的 173 个文件，不启动客户端或服务，不读取账户配置，不连接网络。退出码 0 表示缓存文件通过，2 表示缺失或不一致。服务、窗口与数据默认均为 unknown。
+
+指定 `-CacheRoot` 可核对本地固定磁盘上的独立缓存父目录，拒绝链接。`-Observation` 可传入调用方提供的本地 JSON 文件，最多 2048 字节。仅允许 runtime、observedAt、service、window、data 五个字段。runtime 须与 runtime.lock.json 中的 runtime_id 一致，observedAt 为五分钟内带时区的 ISO 8601 时间，其余三项为布尔值。输出 source 为 provided-observation 时仅表示调用方的观察记录。该记录不能证明服务器余额或授予任何操作权限。
+
+共享运行包沿用 v2.4.0，现有启动和联网功能未变。本次仅验证离线检查路径。升级前保留原完整目录，新版解压到单独目录。回滚时恢复原入口，无需替换共享缓存。
+
+## v2.4.0 历史更新
 
 - 额度窗口补入可选的 OpenAI Platform 余额自动同步：使用者在自己的 Chrome 登录和绑定组织后，同步真实余额、到期日与核对状态，不再只重读手工快照。
 - 配套扩展更新到 0.1.6，支持原始英文／中文账单日期、后台页面即时回复与有界重试；保留精确来源校验、旧值保护、停止／恢复和明确失败状态。

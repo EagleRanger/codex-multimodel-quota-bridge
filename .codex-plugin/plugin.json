@@ -1,6 +1,6 @@
 {
   "name": "codex-multimodel-quota-bridge",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Codex 多模态桥接与额度窗口",
   "author": {
     "name": "EagleRanger"

@@ -17,3 +17,7 @@ description: 在 Windows Codex Desktop 左侧栏配置原生风格 Codex、OpenA
 底层仍与重置模块共用运行链；别启动两套实例或为单独移除本Skill恢复全局代理。更新仅在隔离发布候选进行，本Skill不授予操作当前用户前台的默认许可。
 
 API 卡片无数据显示未知；可选 Chrome 扩展自动核对自己的官方账单余额和到期日，失败保留旧值与原时间，不需要启用 API 模型执行。首次绑定、用户许可及自然刷新验收见 [余额同步](../../docs/api-balance-snapshot.md)。
+
+## 本机离线检查
+
+在完整项目根目录使用 PowerShell 7 运行 `pwsh -NoProfile -File scripts/status-json.ps1`。该命令只读核对本机缓存和锁定的 173 个文件，不启动客户端或服务，不读取账户配置，不连接网络。退出码 0 表示缓存文件通过，2 表示缺失或不一致。服务、窗口与数据默认均为 unknown。 
